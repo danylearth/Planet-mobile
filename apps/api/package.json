@@ -1,0 +1,6 @@
+{
+  "name": "@planet-earth/api",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Backend API placeholder — NestJS implementation deferred"
+}

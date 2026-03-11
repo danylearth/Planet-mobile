@@ -1,0 +1,78 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* Default font: Neue Haas Grotesk Roman (no !important so Bold can override where set) */
+  html,
+  body,
+  #root,
+  [data-expo-root],
+  [data-reactroot] {
+    font-family: "NeueHaasDisplay-Roman", sans-serif;
+  }
+
+  /* Prevent horizontal scrollbar on the page (mobile) */
+  html,
+  body {
+    overflow-x: hidden;
+    overscroll-behavior-x: none;
+  }
+}
+
+/* Hero: force Neue Haas Grotesk Bold (data-* reaches DOM in RN Web; overrides .css-text-*) */
+[data-hero-heading],
+[data-hero-heading] * {
+  font-family: "NeueHaasDisplay-Bold", sans-serif !important;
+}
+
+/**
+ * Liquid Glass – iOS 26-style effect (inspired by github.com/archisvaze/liquid-glass).
+ * Use the liquid-glass class on containers that should have translucent blur background.
+ */
+.liquid-glass {
+  background-color: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(40px) saturate(1.2);
+  -webkit-backdrop-filter: blur(40px) saturate(1.2);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Remove background from the 3 inner divs of the notification card (avoids overlap that looks off) */
+#notification-card > div {
+  background-color: transparent !important;
+}
+
+/* Override NativeWind-generated border color for profile photo */
+.r-borderColor-onwcky {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+/**
+ * Profile page: minimal structure.
+ * #profile-page = single screen container.
+ * #profile-page-bg = background image (object-fit controls the equivalent of background-size).
+ */
+#profile-page {
+  position: relative;
+  isolation: isolate;
+}
+#profile-page-bg {
+  object-fit: cover;
+  object-position: center;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+@layer utilities {
+  /* Hide scrollbar on horizontal lists (web) – suitable for mobile use */
+  .scrollbar-hide {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+}

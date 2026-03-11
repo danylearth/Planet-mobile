@@ -1,0 +1,53 @@
+import type { Move } from "../types";
+
+export const movesMock: Move[] = [
+  {
+    id: "mv1",
+    name: "SF90 Stradale Experience",
+    brandHandle: "ferrari",
+    brandName: "Ferrari",
+    brandLogoUrl: "https://images.unsplash.com/photo-1583121274602-3e2820c69888?w=100",
+    priceUsd: 8500,
+    imageUrl: "https://images.unsplash.com/photo-1583121274602-3e2820c69888?w=800",
+    imageUrls: [
+      "https://images.unsplash.com/photo-1583121274602-3e2820c69888?w=800",
+      "https://images.unsplash.com/photo-1558618047-3c8c76ca7d13?w=800",
+    ],
+    description: "Track day at Monza. Full SF90 Stradale drive.",
+    missionId: "m1",
+    accentColor: "#DC2626",
+  },
+  {
+    id: "mv2",
+    name: "Chronograph Pro",
+    brandHandle: "rolex",
+    brandName: "Rolex",
+    priceUsd: 18500,
+    imageUrl: "https://images.unsplash.com/photo-1524592094714-0f0654e20314?w=800",
+    imageUrls: ["https://images.unsplash.com/photo-1524592094714-0f0654e20314?w=800"],
+    missionId: "m1",
+    accentColor: "#B8860B",
+  },
+  {
+    id: "mv3",
+    name: "GG Marmont Bag",
+    brandHandle: "gucci",
+    brandName: "Gucci",
+    priceUsd: 2490,
+    imageUrl: "https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=800",
+    imageUrls: ["https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=800"],
+    missionId: "m2",
+    accentColor: "#0d9488",
+  },
+  {
+    id: "mv4",
+    name: "Bleu de Chanel",
+    brandHandle: "chanel",
+    brandName: "Chanel",
+    priceUsd: 135,
+    imageUrl: "https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?w=800",
+    imageUrls: ["https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?w=800"],
+    missionId: "m3",
+    accentColor: "#1e3a5f",
+  },
+];

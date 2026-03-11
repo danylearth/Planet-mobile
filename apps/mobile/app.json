@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "Planet.Earth",
+    "slug": "planet-earth",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "planet-earth",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "bundleIdentifier": "earth.planet.app"
+    },
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0a0a0a"
+    },
+    "plugins": [
+      "expo-font",
+      "expo-router",
+      "expo-av",
+      [
+        "expo-notifications",
+        {
+          "sounds": []
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    },
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}

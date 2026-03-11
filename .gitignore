@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+.next/
+dist/
+out/
+*.tsbuildinfo
+
+# Expo / React Native
+apps/mobile/.expo/
+apps/mobile/ios/Pods/
+apps/mobile/android/build/
+apps/mobile/android/.gradle/
+
+# Env and secrets
+.env
+.env.local
+.env.*.local
+
+# IDE and OS
+.DS_Store
+*.log
+.cursor/
+
+# Turbo
+.turbo/
