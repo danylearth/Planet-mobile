@@ -1,0 +1,13 @@
+{
+  "name": "@planet-earth/desktop",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "dev": "cargo tauri dev",
+    "build": "cargo tauri build",
+    "typecheck": "echo 'no-op'"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

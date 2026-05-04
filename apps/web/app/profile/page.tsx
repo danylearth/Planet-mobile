@@ -1,88 +1,99 @@
 "use client";
 
+import { AppShell } from "@/components/AppShell";
+import { useBrain } from "@/lib/brain-context";
 import Link from "next/link";
-import Image from "next/image";
-import { usePlayer } from "@planet-earth/shared";
-import { Button } from "@planet-earth/ui";
+
+const TYPE_COLORS: Record<string, string> = {
+  person: "#e99a4e", project: "#346886", topic: "#3eb293",
+  tool: "#e8c03a", organization: "#d66dae", place: "#5faadf",
+};
 
 export default function ProfilePage() {
-  const { player, isLoading } = usePlayer();
-
-  if (isLoading) {
-    return (
-      <main className="min-h-screen bg-surface flex items-center justify-center">
-        <p className="text-muted">Loading...</p>
-      </main>
-    );
-  }
+  const { stats, loading } = useBrain();
 
   return (
-    <main className="min-h-screen bg-surface">
-      <div className="pt-14 px-6 pb-4">
-        <Link href="/" className="text-accent text-lg hover:underline">
-          ← Back
-        </Link>
-      </div>
-      <div className="relative h-64">
-        {player?.portraitUrl ? (
-          <Image
-            src={player.portraitUrl}
-            alt=""
-            fill
-            className="object-cover"
-          />
-        ) : (
-          <div className="absolute inset-0 bg-white/10" />
-        )}
-      </div>
-      <div className="px-6 -mt-8">
-        <h1 className="text-white text-4xl font-bold">
-          {player?.displayName ?? "Player"}
-        </h1>
-        <p className="text-muted text-lg">{player?.handle ?? "@player"}</p>
-        <p className="text-muted text-sm">{player?.role ?? "Player"}</p>
-        <div className="flex flex-wrap gap-2 mt-4">
-          {(player?.supporterBadges ?? []).map((b) => (
-            <span
-              key={b}
-              className="bg-white/10 text-white text-sm px-3 py-1 rounded-full"
-            >
-              {b}
-            </span>
-          ))}
+    <AppShell>
+      <div className="h-full overflow-y-auto">
+        <div className="max-w-[520px] mx-auto px-4 pt-8 pb-12">
+          {/* Profile card */}
+          <div className="rounded-3xl overflow-hidden bg-[#111] border border-white/[0.04]">
+            {/* Hero */}
+            <div className="relative h-[300px] flex flex-col justify-end p-8"
+              style={{ background: "linear-gradient(135deg, #2d1b3d 0%, #1a1a2e 50%, #0f172a 100%)" }}>
+              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-[160px] font-bold text-white/[0.06] select-none leading-none">D</div>
+              <h1 className="text-5xl font-bold text-white relative z-10">Danyl</h1>
+              <p className="text-white/40 text-sm mt-2 relative z-10">@danyl · Creator</p>
+            </div>
+
+            {/* Stats */}
+            <div className="px-8 py-5 border-b border-white/[0.04]">
+              <div className="flex items-center gap-6">
+                <div>
+                  <p className="text-white text-2xl font-bold">{loading ? "..." : stats?.totalThoughts ?? 0}</p>
+                  <p className="text-white/30 text-xs">Thoughts</p>
+                </div>
+                <div>
+                  <p className="text-white text-2xl font-bold">{loading ? "..." : Object.keys(stats?.types ?? {}).length}</p>
+                  <p className="text-white/30 text-xs">Types</p>
+                </div>
+                <div>
+                  <p className="text-white text-2xl font-bold">{loading ? "..." : (stats?.topTopics?.length ?? 0)}</p>
+                  <p className="text-white/30 text-xs">Topics</p>
+                </div>
+                <div>
+                  <p className="text-white text-2xl font-bold">{loading ? "..." : (stats?.topPeople?.length ?? 0)}</p>
+                  <p className="text-white/30 text-xs">People</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Type breakdown */}
+            {stats && (
+              <div className="px-8 py-5 space-y-3 border-b border-white/[0.04]">
+                <p className="text-white/30 text-xs uppercase tracking-wider">Thought types</p>
+                {Object.entries(stats.types).sort(([, a], [, b]) => b - a).map(([type, count]) => (
+                  <div key={type} className="flex items-center justify-between">
+                    <span className="text-white/60 text-sm capitalize">{type}</span>
+                    <div className="flex items-center gap-3">
+                      <div className="w-24 h-1.5 bg-white/[0.04] rounded-full overflow-hidden">
+                        <div className="h-full rounded-full bg-gradient-to-r from-purple-500/60 to-blue-500/60"
+                          style={{ width: `${(count / stats.totalThoughts) * 100}%` }} />
+                      </div>
+                      <span className="text-white/30 text-xs w-8 text-right">{count}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Top people */}
+            {stats && stats.topPeople.length > 0 && (
+              <div className="px-8 py-5 space-y-3 border-b border-white/[0.04]">
+                <p className="text-white/30 text-xs uppercase tracking-wider">Top people</p>
+                <div className="flex flex-wrap gap-2">
+                  {stats.topPeople.slice(0, 8).map((p) => (
+                    <Link key={p.name} href={`/brain/entity/${encodeURIComponent(p.name)}`}
+                      className="flex items-center gap-2 bg-white/[0.04] rounded-xl px-3 py-2 hover:bg-white/[0.08] transition-colors">
+                      <div className="w-6 h-6 rounded-full bg-[#e99a4e] flex items-center justify-center text-white text-[10px] font-bold">{p.name[0]}</div>
+                      <span className="text-white/70 text-xs">{p.name}</span>
+                      <span className="text-white/20 text-[10px]">{p.count}</span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Config info */}
+            <div className="px-8 py-5 space-y-2">
+              <p className="text-white/30 text-xs uppercase tracking-wider">Connection</p>
+              <p className="text-white/20 text-xs font-mono">Brain: Nexus via MCP</p>
+              <p className="text-white/20 text-xs font-mono">AI: Claude subscription (Agent SDK)</p>
+              <p className="text-white/20 text-xs font-mono">Server: localhost:3001</p>
+            </div>
+          </div>
         </div>
-        <p className="text-accent font-bold text-2xl mt-4">
-          ${player?.supporterValueUsd?.toLocaleString() ?? "0"} supporters
-        </p>
-        <div className="flex gap-4 mt-6">
-          <Button variant="accent" className="flex-1">
-            Support
-          </Button>
-          <Link href="/dot" className="flex-1">
-            <Button variant="secondary" className="w-full">
-              Chat
-            </Button>
-          </Link>
-        </div>
       </div>
-      <div className="flex border-b border-white/10 mt-8 px-6 gap-6">
-        <span className="pb-3 border-b-2 border-accent text-accent font-bold">
-          Shopping bag
-        </span>
-        <span className="pb-3 text-muted font-bold">Content</span>
-        <span className="pb-3 text-muted font-bold">Video</span>
-      </div>
-      <div className="p-6">
-        <p className="text-muted text-sm">Content gallery</p>
-        <div className="flex flex-wrap gap-2 mt-2">
-          {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div
-              key={i}
-              className="w-[30%] aspect-square bg-white/10 rounded-lg"
-            />
-          ))}
-        </div>
-      </div>
-    </main>
+    </AppShell>
   );
 }

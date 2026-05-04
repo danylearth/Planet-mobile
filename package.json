@@ -4,7 +4,9 @@
   "packageManager": "npm@10.9.0",
   "scripts": {
     "build": "turbo build",
-    "dev": "turbo dev",
+    "dev": "turbo dev --filter=@planet-earth/server --filter=@planet-earth/web",
+    "dev:all": "turbo dev",
+    "dev:desktop": "cd apps/desktop && cargo tauri dev",
     "lint": "turbo lint",
     "clean": "turbo clean && rm -rf node_modules"
   },

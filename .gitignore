@@ -25,3 +25,9 @@ apps/mobile/android/.gradle/
 
 # Turbo
 .turbo/
+
+# Tauri build artifacts
+apps/desktop/src-tauri/target/
+
+# Claude
+.claude/

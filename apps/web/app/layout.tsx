@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { Providers } from "./providers";
-import { Nav } from "@/components/Nav";
+import { BrainProvider } from "@/lib/brain-context";
 
 export const metadata: Metadata = {
   title: "Planet.Earth",
-  description: "Gamified OS — Mission Control",
+  description: "Your brain, your AI, your OS",
 };
 
 export default function RootLayout({
@@ -15,10 +15,11 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className="dark">
-      <body className="min-h-screen bg-surface antialiased pb-16">
+      <body className="min-h-screen bg-[#0a0a0a] antialiased">
         <Providers>
-          {children}
-          <Nav />
+          <BrainProvider>
+            {children}
+          </BrainProvider>
         </Providers>
       </body>
     </html>

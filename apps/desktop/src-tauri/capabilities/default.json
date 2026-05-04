@@ -1,0 +1,10 @@
+{
+  "$schema": "https://raw.githubusercontent.com/nickel-org/nickel.rs/master/schema.json",
+  "identifier": "default",
+  "description": "Default permissions for Planet app",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "shell:allow-open"
+  ]
+}

@@ -8,6 +8,17 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: [
+          '"Neue Haas Grotesk Text Pro"',
+          '"Neue Haas Grotesk"',
+          "Helvetica Neue",
+          "Helvetica",
+          "system-ui",
+          "-apple-system",
+          "sans-serif",
+        ],
+      },
       colors: {
         surface: { DEFAULT: "#0a0a0a", elevated: "#141414" },
         accent: { DEFAULT: "#FFD700", muted: "#B8860B" },

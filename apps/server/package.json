@@ -1,0 +1,17 @@
+{
+  "name": "@planet-earth/server",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "PORT=3001 bun --hot index.ts",
+    "build": "bun build index.ts --outdir dist --target bun",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.2.114",
+    "@planet-earth/nexus": "*",
+    "hono": "^4.12.14",
+    "zod": "^4.3.6"
+  }
+}

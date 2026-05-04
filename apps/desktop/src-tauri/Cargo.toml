@@ -1,0 +1,19 @@
+[package]
+name = "planet"
+version = "0.1.0"
+description = "Planet.Earth — your brain, your AI, your OS"
+authors = ["Danyl <d@planet.earth>"]
+edition = "2021"
+
+[lib]
+name = "planet_lib"
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-shell = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
