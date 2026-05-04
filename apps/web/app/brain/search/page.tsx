@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { AppShell } from "@/components/AppShell";
+import { ThoughtDetailModal } from "@/components/ThoughtDetailModal";
 import { brainSearch, brainList, useBrain } from "@/lib/brain-context";
 
 const ForceGraph2D = dynamic(() => import("react-force-graph-2d"), { ssr: false });
@@ -156,11 +157,11 @@ const WikiIcon = () => (
 
 /* ── Night Card ──────────────────────────────────────────────────── */
 
-function NightCard({ thought }: { thought: ParsedThought }) {
+function NightCard({ thought, onClick }: { thought: ParsedThought; onClick: () => void }) {
   const typeColor = TYPE_COLORS[thought.type] ?? "#888";
   const initial = thought.title[0]?.toUpperCase() ?? "?";
   return (
-    <div className="rounded-2xl overflow-hidden mb-3 break-inside-avoid bg-[#1c1c1e] border border-white/[0.06] group cursor-pointer hover:border-white/[0.12] transition-all">
+    <div onClick={onClick} className="rounded-2xl overflow-hidden mb-3 break-inside-avoid bg-[#1c1c1e] border border-white/[0.06] group cursor-pointer hover:border-white/[0.12] transition-all">
       <div className="flex items-center gap-2.5 px-4 pt-4 pb-2">
         <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-[11px] font-bold shrink-0" style={{ background: typeColor }}>{initial}</div>
         <div className="flex-1 min-w-0">
@@ -191,13 +192,13 @@ function NightCard({ thought }: { thought: ParsedThought }) {
 
 /* ── Visual Card ─────────────────────────────────────────────────── */
 
-function VisualCard({ thought, index }: { thought: ParsedThought; index: number }) {
+function VisualCard({ thought, index, onClick }: { thought: ParsedThought; index: number; onClick: () => void }) {
   const gradient = CARD_GRADIENTS[index % CARD_GRADIENTS.length];
   const heightClass = VISUAL_HEIGHTS[index % VISUAL_HEIGHTS.length];
   const typeColor = TYPE_COLORS[thought.type] ?? "#888";
   const initial = thought.title[0]?.toUpperCase() ?? "?";
   return (
-    <div className={`${heightClass} rounded-2xl overflow-hidden relative mb-3 group cursor-pointer break-inside-avoid`} style={{ background: gradient }}>
+    <div onClick={onClick} className={`${heightClass} rounded-2xl overflow-hidden relative mb-3 group cursor-pointer break-inside-avoid`} style={{ background: gradient }}>
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-[40%] text-[120px] font-bold text-white/[0.06] select-none leading-none pointer-events-none">{initial}</div>
       <div className="absolute inset-0 opacity-20 pointer-events-none" style={{ background: `radial-gradient(circle at 30% 70%, ${typeColor}40 0%, transparent 60%)` }} />
       <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors pointer-events-none" />
@@ -218,13 +219,139 @@ function VisualCard({ thought, index }: { thought: ParsedThought; index: number 
   );
 }
 
+/* ── Drag Canvas ────────────────────────────────────────────────── */
+
+function DragCanvas({ children }: { children: React.ReactNode }) {
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const isDragging = useRef(false);
+  const wasDragged = useRef(false);
+  const startPos = useRef({ x: 0, y: 0 });
+  const scrollPos = useRef({ x: 0, y: 0 });
+  const velocity = useRef({ x: 0, y: 0 });
+  const lastPos = useRef({ x: 0, y: 0 });
+  const lastTime = useRef(0);
+  const rafId = useRef<number>(0);
+
+  // Center the canvas on mount so user can drag in all directions
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    // Start scrolled to center of the overflow area
+    requestAnimationFrame(() => {
+      const cx = (el.scrollWidth - el.clientWidth) / 2;
+      const cy = Math.min(200, (el.scrollHeight - el.clientHeight) * 0.15);
+      el.scrollLeft = cx;
+      el.scrollTop = cy;
+    });
+  }, [children]);
+
+  const onPointerDown = useCallback((e: React.PointerEvent) => {
+    // Don't hijack clicks on interactive elements
+    const tag = (e.target as HTMLElement).tagName;
+    if (tag === "INPUT" || tag === "BUTTON" || tag === "A" || tag === "TEXTAREA") return;
+
+    const el = canvasRef.current;
+    if (!el) return;
+
+    isDragging.current = true;
+    wasDragged.current = false;
+    cancelAnimationFrame(rafId.current);
+
+    startPos.current = { x: e.clientX, y: e.clientY };
+    scrollPos.current = { x: el.scrollLeft, y: el.scrollTop };
+    lastPos.current = { x: e.clientX, y: e.clientY };
+    lastTime.current = Date.now();
+    velocity.current = { x: 0, y: 0 };
+
+    el.style.cursor = "grabbing";
+    el.setPointerCapture(e.pointerId);
+  }, []);
+
+  const onPointerMove = useCallback((e: React.PointerEvent) => {
+    if (!isDragging.current) return;
+    const el = canvasRef.current;
+    if (!el) return;
+
+    const dx = e.clientX - startPos.current.x;
+    const dy = e.clientY - startPos.current.y;
+
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) wasDragged.current = true;
+
+    el.scrollLeft = scrollPos.current.x - dx;
+    el.scrollTop = scrollPos.current.y - dy;
+
+    // Track velocity for momentum
+    const now = Date.now();
+    const dt = now - lastTime.current;
+    if (dt > 0) {
+      velocity.current = {
+        x: (e.clientX - lastPos.current.x) / dt * 16,
+        y: (e.clientY - lastPos.current.y) / dt * 16,
+      };
+    }
+    lastPos.current = { x: e.clientX, y: e.clientY };
+    lastTime.current = now;
+  }, []);
+
+  const onPointerUp = useCallback((e: React.PointerEvent) => {
+    if (!isDragging.current) return;
+    isDragging.current = false;
+    const el = canvasRef.current;
+    if (!el) return;
+    el.style.cursor = "grab";
+
+    // Momentum coast
+    const vx = velocity.current.x;
+    const vy = velocity.current.y;
+    if (Math.abs(vx) > 0.5 || Math.abs(vy) > 0.5) {
+      let cvx = vx;
+      let cvy = vy;
+      const coast = () => {
+        cvx *= 0.94;
+        cvy *= 0.94;
+        el.scrollLeft -= cvx;
+        el.scrollTop -= cvy;
+        if (Math.abs(cvx) > 0.3 || Math.abs(cvy) > 0.3) {
+          rafId.current = requestAnimationFrame(coast);
+        }
+      };
+      rafId.current = requestAnimationFrame(coast);
+    }
+  }, []);
+
+  // Suppress click events after drag so cards don't open
+  const onClickCapture = useCallback((e: React.MouseEvent) => {
+    if (wasDragged.current) {
+      e.stopPropagation();
+      e.preventDefault();
+      wasDragged.current = false;
+    }
+  }, []);
+
+  return (
+    <div
+      ref={canvasRef}
+      className="flex-1 overflow-hidden relative"
+      style={{ cursor: "grab" }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      onClickCapture={onClickCapture}
+    >
+      {children}
+    </div>
+  );
+}
+
 /* ── Graph View ──────────────────────────────────────────────────── */
 
-function GraphView() {
+function GraphView({ onNodeOpen }: { onNodeOpen?: (thought: ParsedThought) => void }) {
   const [graphData, setGraphData] = useState<{ nodes: GraphNode[]; links: GraphLink[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<GraphNode | null>(null);
   const [typeFilter, setTypeFilter] = useState("");
+  const [loadingThought, setLoadingThought] = useState(false);
   const graphRef = useRef<any>(null);
 
   useEffect(() => {
@@ -256,6 +383,33 @@ function GraphView() {
     setSelected(node);
     if (graphRef.current) { graphRef.current.centerAt(node.x, node.y, 500); graphRef.current.zoom(3, 500); }
   }, []);
+
+  const openNodeAsThought = useCallback(async (node: GraphNode) => {
+    if (!onNodeOpen) return;
+    setLoadingThought(true);
+    try {
+      const resp = await fetch(`${API_BASE}/api/brain/search?q=${encodeURIComponent(node.name)}&limit=1`);
+      const data = await resp.json();
+      if (data.text) {
+        const thoughts = parseThoughts(data.text);
+        if (thoughts.length > 0) {
+          onNodeOpen(thoughts[0]);
+          return;
+        }
+      }
+      // Fallback: create a synthetic thought from entity data
+      onNodeOpen({
+        match: "", date: "", type: node.type,
+        topics: [], people: node.type === "person" ? [node.name] : [],
+        title: node.name,
+        content: `${node.type} entity with ${node.val} connections in your knowledge graph.`,
+      });
+    } catch (err) {
+      console.error("Failed to load thought for node:", err);
+    } finally {
+      setLoadingThought(false);
+    }
+  }, [onNodeOpen]);
 
   const filteredData = graphData ? {
     nodes: typeFilter ? graphData.nodes.filter((n) => n.type === typeFilter) : graphData.nodes,
@@ -325,8 +479,13 @@ function GraphView() {
               <p className="text-sm mt-0.5" style={{ color: selected.color }}>{selected.type} · {selected.val} connections</p>
             </div>
             <div className="flex gap-2">
+              <button onClick={() => openNodeAsThought(selected)}
+                className="px-4 py-2 bg-white text-black rounded-full text-xs font-medium hover:bg-white/90 transition-colors disabled:opacity-50"
+                disabled={loadingThought}>
+                {loadingThought ? "Loading..." : "Open"}
+              </button>
               <Link href={`/brain/entity/${encodeURIComponent(selected.name)}`}
-                className="px-4 py-2 bg-white/[0.08] rounded-full text-white text-xs hover:bg-white/[0.15] transition-colors">View</Link>
+                className="px-4 py-2 bg-white/[0.08] rounded-full text-white text-xs hover:bg-white/[0.15] transition-colors">Details</Link>
               <button onClick={() => setSelected(null)} className="text-white/30 hover:text-white text-lg px-2">✕</button>
             </div>
           </div>
@@ -394,6 +553,7 @@ function SearchContent() {
   const [activeFilter, setActiveFilter] = useState<Filter>("all");
   const [viewMode, setViewMode] = useState<ViewMode>(initialView);
   const [federated, setFederated] = useState(false);
+  const [selectedThought, setSelectedThought] = useState<ParsedThought | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -457,10 +617,10 @@ function SearchContent() {
 
   return (
     <AppShell bg="#0a0a0a">
-      <div className="h-full flex flex-col overflow-hidden">
-        {/* ── Top bar ─────────────────────────────────────────── */}
-        <div className="flex items-center justify-between px-6 py-3 relative z-10 shrink-0">
-          <div className="flex items-center gap-2 text-white">
+      <div className="h-full flex flex-col overflow-hidden relative">
+        {/* ── Floating top bar — no container, items float freely ── */}
+        <div className="absolute top-3 left-3 right-3 z-[80] flex items-center justify-between px-2 py-1 pointer-events-none">
+          <div className="flex items-center gap-2 text-white pointer-events-auto">
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
               <circle cx="12" cy="12" r="10" /><path d="M2 12h20" />
               <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
@@ -468,10 +628,10 @@ function SearchContent() {
             <span className="text-lg font-bold tracking-tight">Planet</span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 pointer-events-auto">
             {/* Search input */}
             <form onSubmit={handleSubmit} className="relative">
-              <div className="flex items-center bg-white/[0.08] backdrop-blur-md rounded-full pl-4 pr-1 py-1 border border-white/[0.06]">
+              <div className="flex items-center bg-black/40 backdrop-blur-2xl rounded-full pl-4 pr-1 py-1 border border-white/[0.08] shadow-lg shadow-black/30">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth="2" className="shrink-0">
                   <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
                 </svg>
@@ -524,34 +684,39 @@ function SearchContent() {
           </div>
 
           <Link href="/profile"
-            className="w-9 h-9 rounded-full bg-gradient-to-br from-purple-400 to-blue-500 flex items-center justify-center text-white text-sm font-bold">D</Link>
+            className="w-9 h-9 rounded-full bg-gradient-to-br from-purple-400 to-blue-500 flex items-center justify-center text-white text-sm font-bold pointer-events-auto shadow-lg shadow-black/30">D</Link>
         </div>
 
         {/* ── View content ────────────────────────────────────── */}
         {viewMode === "cards" && (
-          <div className="flex-1 overflow-y-auto px-4 pb-6">
-            {(searching || loadingBrowse) && displayThoughts.length === 0 ? (
-              <div className="flex items-center justify-center h-[60vh]">
-                <div className="text-center">
-                  <div className="w-8 h-8 border-2 border-white/20 border-t-white/60 rounded-full animate-spin mx-auto mb-4" />
-                  <p className="text-white/30 text-sm">{searching ? "Searching..." : "Loading..."}</p>
+          (searching || loadingBrowse) && displayThoughts.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center">
+              <div className="text-center">
+                <div className="w-8 h-8 border-2 border-white/20 border-t-white/60 rounded-full animate-spin mx-auto mb-4" />
+                <p className="text-white/30 text-sm">{searching ? "Searching..." : "Loading..."}</p>
+              </div>
+            </div>
+          ) : displayThoughts.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center">
+              <p className="text-white/30 text-sm">No thoughts found.</p>
+            </div>
+          ) : (
+            <DragCanvas>
+              {/* Wide canvas with extra space on all sides for panning */}
+              <div className="p-8" style={{ width: "max(200%, 2400px)", minHeight: "max(200%, 2000px)" }}>
+                <div style={{ columns: "6 260px", columnGap: "14px" }}>
+                  {displayThoughts.map((thought, i) =>
+                    isNightCard(thought, i)
+                      ? <NightCard key={i} thought={thought} onClick={() => setSelectedThought(thought)} />
+                      : <VisualCard key={i} thought={thought} index={i} onClick={() => setSelectedThought(thought)} />
+                  )}
                 </div>
               </div>
-            ) : displayThoughts.length === 0 ? (
-              <div className="flex items-center justify-center h-[60vh]">
-                <p className="text-white/30 text-sm">No thoughts found.</p>
-              </div>
-            ) : (
-              <div style={{ columns: "4 240px", columnGap: "12px" }}>
-                {displayThoughts.map((thought, i) =>
-                  isNightCard(thought, i) ? <NightCard key={i} thought={thought} /> : <VisualCard key={i} thought={thought} index={i} />
-                )}
-              </div>
-            )}
-          </div>
+            </DragCanvas>
+          )
         )}
 
-        {viewMode === "graph" && <GraphView />}
+        {viewMode === "graph" && <GraphView onNodeOpen={(t) => setSelectedThought(t)} />}
 
         {viewMode === "wiki" && <WikiView thoughts={displayThoughts} />}
 
@@ -564,6 +729,10 @@ function SearchContent() {
             <path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" y1="19" x2="12" y2="23" /><line x1="8" y1="23" x2="16" y2="23" />
           </svg>
         </Link>
+        {/* Detail modal */}
+        {selectedThought && (
+          <ThoughtDetailModal thought={selectedThought} onClose={() => setSelectedThought(null)} />
+        )}
       </div>
     </AppShell>
   );

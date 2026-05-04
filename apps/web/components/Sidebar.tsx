@@ -79,8 +79,8 @@ export function Sidebar({ onCapture }: SidebarProps) {
   const pathname = usePathname();
 
   return (
-    <aside className="fixed left-4 top-1/2 -translate-y-1/2 z-50 flex flex-col items-center gap-1">
-      <div className="bg-white/[0.06] backdrop-blur-2xl rounded-2xl p-2 flex flex-col gap-0.5 border border-white/[0.04]">
+    <aside className="fixed left-4 top-1/2 -translate-y-1/2 z-[80] flex flex-col items-center gap-1">
+      <div className="bg-black/40 backdrop-blur-2xl rounded-2xl p-2 flex flex-col gap-0.5 border border-white/[0.08] shadow-2xl shadow-black/40">
         {navItems.map((item) => {
           const active = item.match(pathname);
           return (
@@ -103,7 +103,7 @@ export function Sidebar({ onCapture }: SidebarProps) {
       {onCapture && (
         <button
           onClick={onCapture}
-          className="mt-4 w-11 h-11 rounded-full bg-white text-black flex items-center justify-center shadow-lg hover:scale-105 active:scale-95 transition-transform"
+          className="fixed bottom-6 left-6 z-[80] w-12 h-12 rounded-full bg-white text-black flex items-center justify-center shadow-2xl shadow-black/40 hover:scale-105 active:scale-95 transition-transform"
           title="Capture thought"
         >
           <PlusIcon />

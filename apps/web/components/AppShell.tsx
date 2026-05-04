@@ -41,8 +41,8 @@ export function AppShell({ children, showCapture = true, bg }: AppShellProps) {
     >
       <Sidebar onCapture={showCapture ? () => setCaptureOpen(true) : undefined} />
 
-      {/* Main content area — padded for sidebar */}
-      <div className="absolute inset-0 left-[72px] overflow-y-auto">
+      {/* Main content area — full bleed, cards go behind floating sidebar */}
+      <div className="absolute inset-0 overflow-auto">
         {children}
       </div>
 

@@ -5,7 +5,7 @@
   "identifier": "earth.planet.app",
   "build": {
     "devUrl": "http://localhost:3000",
-    "beforeDevCommand": "cd ../.. && npx turbo dev --filter=@planet-earth/server --filter=@planet-earth/web",
+    "beforeDevCommand": "",
     "beforeBuildCommand": ""
   },
   "app": {
