@@ -39,12 +39,25 @@ export function AppShell({ children, showCapture = true, bg }: AppShellProps) {
         background: bg ?? "linear-gradient(135deg, #0a0a0a 0%, #0f0f1a 50%, #0a0a0a 100%)",
       }}
     >
-      <Sidebar onCapture={showCapture ? () => setCaptureOpen(true) : undefined} />
+      <Sidebar />
 
       {/* Main content area — full bleed, cards go behind floating sidebar */}
       <div className="absolute inset-0 overflow-auto">
         {children}
       </div>
+
+      {/* Capture button — fixed bottom center */}
+      {showCapture && (
+        <button
+          onClick={() => setCaptureOpen(true)}
+          className="fixed bottom-6 left-6 z-[80] w-12 h-12 rounded-full bg-white text-black flex items-center justify-center shadow-2xl shadow-black/40 hover:scale-105 active:scale-95 transition-transform"
+          title="Capture thought"
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+        </button>
+      )}
 
       {/* Capture modal */}
       {captureOpen && (

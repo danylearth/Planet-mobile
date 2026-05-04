@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useBrain } from "@/lib/brain-context";
 import { AppShell } from "@/components/AppShell";
+import { TopBar } from "@/components/TopBar";
 
 const TYPE_COLORS: Record<string, string> = {
   person: "#e99a4e",
@@ -24,31 +25,7 @@ export default function HomePage() {
       <div className="fixed top-[-20%] right-[-10%] w-[60%] h-[60%] rounded-full pointer-events-none"
         style={{ background: "radial-gradient(circle, rgba(139,92,246,0.12) 0%, transparent 70%)" }} />
 
-      {/* Top nav */}
-      <nav className="flex items-center justify-between px-6 py-4 relative z-10">
-        <div className="flex items-center gap-2 text-white">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="10" /><path d="M2 12h20" /><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" /></svg>
-          <span className="text-lg font-bold tracking-tight">Planet</span>
-        </div>
-        <div className="flex items-center gap-3">
-          <Link href="/brain/search" className="flex items-center gap-2 bg-white/10 backdrop-blur-md rounded-full px-5 py-2.5 text-white/60 text-sm hover:bg-white/15 transition-colors" style={{ minWidth: 200 }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-            <span>Start Search</span>
-          </Link>
-          {["People", "Projects", "Missions"].map((label) => (
-            <Link key={label} href={`/brain/search?q=${label.toLowerCase()}`} className="hidden md:block bg-white/10 backdrop-blur-md rounded-full px-4 py-2 text-white text-sm font-medium hover:bg-white/20 transition-colors">
-              {label}
-            </Link>
-          ))}
-        </div>
-        <div className="flex items-center gap-4">
-          <Link href="/profile" className="w-9 h-9 rounded-full bg-gradient-to-br from-purple-400 to-blue-500 flex items-center justify-center text-white text-sm font-bold">D</Link>
-          <button className="text-white/60 hover:text-white transition-colors relative">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg>
-            {stats && <span className="absolute -top-1 -right-1 w-2 h-2 bg-purple-500 rounded-full" />}
-          </button>
-        </div>
-      </nav>
+      <TopBar />
 
       {/* Center hero */}
       <div className="flex-1 flex items-center justify-center min-h-[50vh] relative z-10">

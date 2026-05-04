@@ -55,6 +55,14 @@ export default function ActiveMissionPage() {
           />
         </div>
       </div>
+      <div className="px-6 pb-4">
+        <Link
+          href={`/missions/${id}/canvas`}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white text-black text-sm font-medium hover:bg-white/90"
+        >
+          Open canvas →
+        </Link>
+      </div>
       <div className="px-6 pb-24">
         <p className="text-muted text-sm mb-2">Related</p>
         <div className="flex gap-3 overflow-x-auto pb-2">

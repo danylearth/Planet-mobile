@@ -49,7 +49,7 @@ const listRecentTool = tool(
     type: z
       .string()
       .optional()
-      .describe("Filter by type: idea, task, person_note, reference, decision, lesson, meeting, journal"),
+      .describe("Filter by type: idea, task, person_note, reference, decision, lesson, meeting, journal, skill"),
     topic: z.string().optional().describe("Filter by topic name"),
     person: z.string().optional().describe("Filter by person name"),
     days: z.number().optional().describe("Only show thoughts from last N days"),
@@ -87,7 +87,85 @@ const searchFederationTool = tool(
   },
 );
 
+const findSkillTool = tool(
+  "find_skill",
+  "Search the brain for skills matching a task domain. Returns skill instructions that can be applied to the user's request. Use when the task matches a specialized domain (video production, slide decks, design, coding patterns, social media content, etc.).",
+  {
+    query: z.string().describe("What kind of skill to find — describe the task"),
+    limit: z.number().default(3).describe("Max skills to return"),
+  },
+  async ({ query, limit }) => {
+    const nexus = getNexusClient();
+    const text = await nexus.searchThoughts(query, limit, 0.3, "skill");
+    return { content: [{ type: "text" as const, text }] };
+  },
+);
+
+const listContactsTool = tool(
+  "list_contacts",
+  "List people from the user's contact index. Returns structured contact info: name, role, company, email, relationship type. Use when the user asks about people they know, their network, or contacts at a specific company.",
+  {
+    company: z.string().optional().describe("Filter by company name (partial match)"),
+    relationship_type: z.string().optional().describe("Filter: colleague, friend, client, mentor, family"),
+    limit: z.number().default(25).describe("Max contacts to return"),
+  },
+  async ({ company, relationship_type, limit }) => {
+    const nexus = getNexusClient();
+    const text = await nexus.listContacts({ company, relationship_type, limit });
+    return { content: [{ type: "text" as const, text }] };
+  },
+);
+
+const listProjectsTool = tool(
+  "list_projects",
+  "List projects from the user's project index. Returns structured project info: name, description, status, URL. Use when the user asks about their projects or what they're working on.",
+  {
+    status: z.string().optional().describe("Filter: active, completed, paused, archived"),
+    limit: z.number().default(25).describe("Max projects to return"),
+  },
+  async ({ status, limit }) => {
+    const nexus = getNexusClient();
+    const text = await nexus.listProjects({ status, limit });
+    return { content: [{ type: "text" as const, text }] };
+  },
+);
+
 // ── Write tools (only in "create" mode) ─────────────────────────
+
+const updateContactTool = tool(
+  "update_contact",
+  "Enrich a person's contact details — add their role, company, email, relationship type, or notes. Use entity_id from list_contacts output.",
+  {
+    entity_id: z.number().describe("Entity ID of the person"),
+    role: z.string().optional().describe("Job title or role"),
+    company: z.string().optional().describe("Company or organization"),
+    email: z.string().optional().describe("Email address"),
+    phone: z.string().optional().describe("Phone number"),
+    relationship_type: z.string().optional().describe("Relationship: colleague, friend, client, mentor, family"),
+    notes: z.string().optional().describe("Free-form notes about this person"),
+  },
+  async ({ entity_id, role, company, email, phone, relationship_type, notes }) => {
+    const nexus = getNexusClient();
+    const text = await nexus.updateContact(entity_id, { role, company, email, phone, relationship_type, notes });
+    return { content: [{ type: "text" as const, text }] };
+  },
+);
+
+const updateProjectTool = tool(
+  "update_project",
+  "Enrich project details — add description, status, or URL. Use entity_id from list_projects output.",
+  {
+    entity_id: z.number().describe("Entity ID of the project"),
+    description: z.string().optional().describe("Project description"),
+    status: z.string().optional().describe("Status: active, completed, paused, archived"),
+    url: z.string().optional().describe("Project URL (repo, website, etc.)"),
+  },
+  async ({ entity_id, description, status, url }) => {
+    const nexus = getNexusClient();
+    const text = await nexus.updateProject(entity_id, { description, status, url });
+    return { content: [{ type: "text" as const, text }] };
+  },
+);
 
 const captureThoughtTool = tool(
   "capture_thought",
@@ -113,9 +191,16 @@ export const nexusReadToolDefs = [
   brainStatsTool,
   listRecentTool,
   searchFederationTool,
+  findSkillTool,
+  listContactsTool,
+  listProjectsTool,
 ] as const;
 
-export const nexusWriteToolDefs = [captureThoughtTool] as const;
+export const nexusWriteToolDefs = [
+  captureThoughtTool,
+  updateContactTool,
+  updateProjectTool,
+] as const;
 
 export const nexusReadToolsServer = createSdkMcpServer({
   name: NEXUS_SERVER_NAME,

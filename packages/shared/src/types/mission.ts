@@ -35,3 +35,33 @@ export interface MissionSubTask {
   completed: boolean;
   productThumbnailUrl?: string;
 }
+
+export type CanvasNodeKind = "widget" | "map";
+
+export interface CanvasNode {
+  id: string;
+  kind: CanvasNodeKind;
+  title: string;
+  prefix?: string;
+  badgeCount?: number;
+  href?: string;
+  position: { x: number; y: number };
+  mapImage?: string;
+}
+
+export interface CanvasEdge {
+  id: string;
+  source: string;
+  target: string;
+  style?: "solid" | "dashed";
+}
+
+export interface Canvas {
+  id: string;
+  missionId: string;
+  nodes: CanvasNode[];
+  edges: CanvasEdge[];
+  deadlineAt: string;
+  budgetRemaining: number;
+  budgetCurrency: string;
+}

@@ -15,11 +15,13 @@ export class NexusClient {
   private mcpUrl: string;
   private federationUrl: string | undefined;
   private accessKey: string;
+  private supabaseAnonKey: string | undefined;
 
   constructor(config: NexusConfig) {
     this.mcpUrl = config.mcpUrl;
     this.federationUrl = config.federationUrl;
     this.accessKey = config.accessKey;
+    this.supabaseAnonKey = config.supabaseAnonKey;
   }
 
   // ── Low-level MCP call ────────────────────────────────────────
@@ -41,13 +43,19 @@ export class NexusClient {
       params: { name: toolName, arguments: args },
     };
 
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      "x-brain-key": this.accessKey,
+    };
+    // Supabase Edge Functions require Authorization header to pass the gateway
+    if (this.supabaseAnonKey) {
+      headers.Authorization = `Bearer ${this.supabaseAnonKey}`;
+    }
+
     const resp = await fetch(targetUrl, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json, text/event-stream",
-        "x-brain-key": this.accessKey,
-      },
+      headers,
       body: JSON.stringify(payload),
     });
 
@@ -80,8 +88,11 @@ export class NexusClient {
     query: string,
     limit = 10,
     threshold = 0.5,
+    type?: string,
   ): Promise<string> {
-    return this.callTool("search_thoughts", { query, limit, threshold });
+    const args: Record<string, unknown> = { query, limit, threshold };
+    if (type) args.type = type;
+    return this.callTool("search_thoughts", args);
   }
 
   /** List recent thoughts with optional filters. */
@@ -110,8 +121,11 @@ export class NexusClient {
   async captureThought(
     content: string,
     visibility: "private" | "shared" = "private",
+    type?: string,
   ): Promise<string> {
-    return this.callTool("capture_thought", { content, visibility });
+    const args: Record<string, unknown> = { content, visibility };
+    if (type) args.type = type;
+    return this.callTool("capture_thought", args);
   }
 
   /** Change a thought's visibility. */
@@ -131,6 +145,61 @@ export class NexusClient {
     filter: { topic?: string; person?: string; type?: string },
   ): Promise<string> {
     return this.callTool("bulk_share", { visibility, ...filter });
+  }
+
+  // ── Collection index tools ───────────────────────────────────
+
+  /** List skills from the skill index. */
+  async listSkills(opts?: {
+    source?: string;
+    category?: string;
+    limit?: number;
+  }): Promise<string> {
+    return this.callTool("list_skills", { limit: 50, ...opts });
+  }
+
+  /** List contacts from the contact index. */
+  async listContacts(opts?: {
+    company?: string;
+    relationship_type?: string;
+    limit?: number;
+  }): Promise<string> {
+    return this.callTool("list_contacts", { limit: 25, ...opts });
+  }
+
+  /** List projects from the project index. */
+  async listProjects(opts?: {
+    status?: string;
+    limit?: number;
+  }): Promise<string> {
+    return this.callTool("list_projects", { limit: 25, ...opts });
+  }
+
+  /** Update a contact's structured details. */
+  async updateContact(
+    entityId: number,
+    fields: {
+      role?: string;
+      company?: string;
+      email?: string;
+      phone?: string;
+      relationship_type?: string;
+      notes?: string;
+    },
+  ): Promise<string> {
+    return this.callTool("update_contact", { entity_id: entityId, ...fields });
+  }
+
+  /** Update a project's structured details. */
+  async updateProject(
+    entityId: number,
+    fields: {
+      description?: string;
+      status?: string;
+      url?: string;
+    },
+  ): Promise<string> {
+    return this.callTool("update_project", { entity_id: entityId, ...fields });
   }
 
   // ── Federation tools (federation-mcp) ─────────────────────────

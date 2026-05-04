@@ -224,7 +224,7 @@ function VisualCard({ thought, index, onClick }: { thought: ParsedThought; index
 function DragCanvas({ children }: { children: React.ReactNode }) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const isDragging = useRef(false);
-  const wasDragged = useRef(false);
+  const didDrag = useRef(false);
   const startPos = useRef({ x: 0, y: 0 });
   const scrollPos = useRef({ x: 0, y: 0 });
   const velocity = useRef({ x: 0, y: 0 });
@@ -232,11 +232,10 @@ function DragCanvas({ children }: { children: React.ReactNode }) {
   const lastTime = useRef(0);
   const rafId = useRef<number>(0);
 
-  // Center the canvas on mount so user can drag in all directions
+  // Center the canvas on mount
   useEffect(() => {
     const el = canvasRef.current;
     if (!el) return;
-    // Start scrolled to center of the overflow area
     requestAnimationFrame(() => {
       const cx = (el.scrollWidth - el.clientWidth) / 2;
       const cy = Math.min(200, (el.scrollHeight - el.clientHeight) * 0.15);
@@ -245,87 +244,85 @@ function DragCanvas({ children }: { children: React.ReactNode }) {
     });
   }, [children]);
 
-  const onPointerDown = useCallback((e: React.PointerEvent) => {
-    // Don't hijack clicks on interactive elements
-    const tag = (e.target as HTMLElement).tagName;
-    if (tag === "INPUT" || tag === "BUTTON" || tag === "A" || tag === "TEXTAREA") return;
-
+  useEffect(() => {
     const el = canvasRef.current;
     if (!el) return;
 
-    isDragging.current = true;
-    wasDragged.current = false;
-    cancelAnimationFrame(rafId.current);
+    const onDown = (e: PointerEvent) => {
+      // Skip interactive elements
+      const tag = (e.target as HTMLElement).tagName;
+      if (tag === "INPUT" || tag === "BUTTON" || tag === "A" || tag === "TEXTAREA") return;
+      // Skip if clicking inside a card's interactive children
+      if ((e.target as HTMLElement).closest("a, button, input, textarea")) return;
 
-    startPos.current = { x: e.clientX, y: e.clientY };
-    scrollPos.current = { x: el.scrollLeft, y: el.scrollTop };
-    lastPos.current = { x: e.clientX, y: e.clientY };
-    lastTime.current = Date.now();
-    velocity.current = { x: 0, y: 0 };
+      isDragging.current = true;
+      didDrag.current = false;
+      cancelAnimationFrame(rafId.current);
+      startPos.current = { x: e.clientX, y: e.clientY };
+      scrollPos.current = { x: el.scrollLeft, y: el.scrollTop };
+      lastPos.current = { x: e.clientX, y: e.clientY };
+      lastTime.current = Date.now();
+      velocity.current = { x: 0, y: 0 };
+      el.style.cursor = "grabbing";
+    };
 
-    el.style.cursor = "grabbing";
-    el.setPointerCapture(e.pointerId);
-  }, []);
+    const onMove = (e: PointerEvent) => {
+      if (!isDragging.current) return;
+      const dx = e.clientX - startPos.current.x;
+      const dy = e.clientY - startPos.current.y;
+      if (Math.abs(dx) > 5 || Math.abs(dy) > 5) didDrag.current = true;
+      el.scrollLeft = scrollPos.current.x - dx;
+      el.scrollTop = scrollPos.current.y - dy;
+      const now = Date.now();
+      const dt = now - lastTime.current;
+      if (dt > 0) {
+        velocity.current = {
+          x: (e.clientX - lastPos.current.x) / dt * 16,
+          y: (e.clientY - lastPos.current.y) / dt * 16,
+        };
+      }
+      lastPos.current = { x: e.clientX, y: e.clientY };
+      lastTime.current = now;
+    };
 
-  const onPointerMove = useCallback((e: React.PointerEvent) => {
-    if (!isDragging.current) return;
-    const el = canvasRef.current;
-    if (!el) return;
+    const onUp = () => {
+      if (!isDragging.current) return;
+      isDragging.current = false;
+      el.style.cursor = "grab";
+      // Momentum
+      const vx = velocity.current.x;
+      const vy = velocity.current.y;
+      if (Math.abs(vx) > 0.5 || Math.abs(vy) > 0.5) {
+        let cvx = vx, cvy = vy;
+        const coast = () => {
+          cvx *= 0.94; cvy *= 0.94;
+          el.scrollLeft -= cvx; el.scrollTop -= cvy;
+          if (Math.abs(cvx) > 0.3 || Math.abs(cvy) > 0.3) rafId.current = requestAnimationFrame(coast);
+        };
+        rafId.current = requestAnimationFrame(coast);
+      }
+    };
 
-    const dx = e.clientX - startPos.current.x;
-    const dy = e.clientY - startPos.current.y;
+    // Suppress click only if we actually dragged
+    const onClick = (e: MouseEvent) => {
+      if (didDrag.current) {
+        e.stopPropagation();
+        e.preventDefault();
+        didDrag.current = false;
+      }
+    };
 
-    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) wasDragged.current = true;
+    el.addEventListener("pointerdown", onDown);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    el.addEventListener("click", onClick, true); // capture phase
 
-    el.scrollLeft = scrollPos.current.x - dx;
-    el.scrollTop = scrollPos.current.y - dy;
-
-    // Track velocity for momentum
-    const now = Date.now();
-    const dt = now - lastTime.current;
-    if (dt > 0) {
-      velocity.current = {
-        x: (e.clientX - lastPos.current.x) / dt * 16,
-        y: (e.clientY - lastPos.current.y) / dt * 16,
-      };
-    }
-    lastPos.current = { x: e.clientX, y: e.clientY };
-    lastTime.current = now;
-  }, []);
-
-  const onPointerUp = useCallback((e: React.PointerEvent) => {
-    if (!isDragging.current) return;
-    isDragging.current = false;
-    const el = canvasRef.current;
-    if (!el) return;
-    el.style.cursor = "grab";
-
-    // Momentum coast
-    const vx = velocity.current.x;
-    const vy = velocity.current.y;
-    if (Math.abs(vx) > 0.5 || Math.abs(vy) > 0.5) {
-      let cvx = vx;
-      let cvy = vy;
-      const coast = () => {
-        cvx *= 0.94;
-        cvy *= 0.94;
-        el.scrollLeft -= cvx;
-        el.scrollTop -= cvy;
-        if (Math.abs(cvx) > 0.3 || Math.abs(cvy) > 0.3) {
-          rafId.current = requestAnimationFrame(coast);
-        }
-      };
-      rafId.current = requestAnimationFrame(coast);
-    }
-  }, []);
-
-  // Suppress click events after drag so cards don't open
-  const onClickCapture = useCallback((e: React.MouseEvent) => {
-    if (wasDragged.current) {
-      e.stopPropagation();
-      e.preventDefault();
-      wasDragged.current = false;
-    }
+    return () => {
+      el.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      el.removeEventListener("click", onClick, true);
+    };
   }, []);
 
   return (
@@ -333,11 +330,6 @@ function DragCanvas({ children }: { children: React.ReactNode }) {
       ref={canvasRef}
       className="flex-1 overflow-hidden relative"
       style={{ cursor: "grab" }}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
-      onClickCapture={onClickCapture}
     >
       {children}
     </div>

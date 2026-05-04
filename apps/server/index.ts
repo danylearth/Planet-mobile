@@ -14,6 +14,7 @@ import { brain } from "./routes/brain.ts";
 import { chat } from "./routes/chat.ts";
 import { federation } from "./routes/federation.ts";
 import { graph } from "./routes/graph.ts";
+import { skills } from "./routes/skills.ts";
 
 const app = new Hono();
 
@@ -32,6 +33,7 @@ app.route("/api/brain", brain);
 app.route("/api/chat", chat);
 app.route("/api/federation", federation);
 app.route("/api/graph", graph);
+app.route("/api/skills", skills);
 
 // Health check
 app.get("/api/health", (c) => c.json({ ok: true, service: "planet-server" }));
@@ -53,4 +55,5 @@ console.log(`Planet server starting on port ${PORT}...`);
 export default {
   port: PORT,
   fetch: app.fetch,
+  idleTimeout: 255, // max Bun allows — needed for SSE streaming
 };

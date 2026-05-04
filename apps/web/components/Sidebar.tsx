@@ -71,11 +71,7 @@ const navItems = [
 
 /* ── Component ───────────────────────────────────────────────────── */
 
-interface SidebarProps {
-  onCapture?: () => void;
-}
-
-export function Sidebar({ onCapture }: SidebarProps) {
+export function Sidebar() {
   const pathname = usePathname();
 
   return (
@@ -100,15 +96,6 @@ export function Sidebar({ onCapture }: SidebarProps) {
         })}
       </div>
 
-      {onCapture && (
-        <button
-          onClick={onCapture}
-          className="fixed bottom-6 left-6 z-[80] w-12 h-12 rounded-full bg-white text-black flex items-center justify-center shadow-2xl shadow-black/40 hover:scale-105 active:scale-95 transition-transform"
-          title="Capture thought"
-        >
-          <PlusIcon />
-        </button>
-      )}
     </aside>
   );
 }
