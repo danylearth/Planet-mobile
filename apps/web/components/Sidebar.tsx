@@ -62,7 +62,7 @@ const PlusIcon = () => (
 const navItems = [
   { href: "/", label: "Home", icon: HomeIcon, match: (p: string) => p === "/" },
   { href: "/brain/search", label: "Search", icon: SearchIcon, match: (p: string) => p.startsWith("/brain/search") || p.startsWith("/brain/entity") },
-  { href: "/brain/graph", label: "Graph", icon: GraphIcon, match: (p: string) => p === "/brain/graph" },
+  { href: "/brain/search?view=graph", label: "Graph", icon: GraphIcon, match: (p: string) => p === "/brain/graph" },
   { href: "/dot", label: "DOT", icon: ChatIcon, match: (p: string) => p === "/dot" },
   { href: "/missions", label: "Missions", icon: MissionsIcon, match: (p: string) => p.startsWith("/missions") },
   { href: "/federation", label: "Peers", icon: PeersIcon, match: (p: string) => p.startsWith("/federation") },

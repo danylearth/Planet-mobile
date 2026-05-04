@@ -1,14 +1,17 @@
 "use client";
 
-import { useState, useEffect, useCallback, Suspense } from "react";
+import { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { AppShell } from "@/components/AppShell";
 import { brainSearch, brainList, useBrain } from "@/lib/brain-context";
 
+const ForceGraph2D = dynamic(() => import("react-force-graph-2d"), { ssr: false });
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
-/* ── Visual card gradients (Pinterest-style) ─────────────────────── */
+/* ── Visual card gradients ───────────────────────────────────────── */
 
 const CARD_GRADIENTS = [
   "linear-gradient(160deg, #c27130 0%, #4a1a06 60%, #1a0a02 100%)",
@@ -26,22 +29,12 @@ const CARD_GRADIENTS = [
 ];
 
 const TYPE_COLORS: Record<string, string> = {
-  person: "#e99a4e",
-  project: "#346886",
-  topic: "#3eb293",
-  tool: "#e8c03a",
-  organization: "#d66dae",
-  place: "#5faadf",
-  note: "#8b7ec8",
-  decision: "#e06060",
-  plan: "#4ea0c8",
-  task: "#5bc0a0",
-  observation: "#a08060",
-  idea: "#c070d0",
-  reflection: "#6888b0",
+  person: "#e99a4e", project: "#346886", topic: "#3eb293",
+  tool: "#e8c03a", organization: "#d66dae", place: "#5faadf",
+  note: "#8b7ec8", decision: "#e06060", plan: "#4ea0c8",
+  task: "#5bc0a0", observation: "#a08060", idea: "#c070d0",
+  reflection: "#6888b0", reference: "#7a8a9a",
 };
-
-/* ── Visual card heights for masonry variety ──────────────────────── */
 
 const VISUAL_HEIGHTS = [
   "h-[260px]", "h-[320px]", "h-[220px]", "h-[360px]",
@@ -49,32 +42,35 @@ const VISUAL_HEIGHTS = [
   "h-[300px]", "h-[250px]", "h-[380px]", "h-[230px]",
 ];
 
-/* ── Night card text types ───────────────────────────────────────── */
-
 const NIGHT_TYPES = new Set(["note", "reflection", "observation", "idea", ""]);
 
-/** Decide if a thought renders as a night (text) card or visual card */
-function isNightCard(thought: ParsedThought, index: number): boolean {
-  // Text-heavy thoughts with content → night card
-  if (thought.content.length > 60 && NIGHT_TYPES.has(thought.type)) return true;
-  // Every 3rd card in a visual run becomes night for rhythm
-  if (index % 4 === 2 && thought.content.length > 30) return true;
+/* ── Metadata filter ─────────────────────────────────────────────── */
+
+const META_RE = /^(id:|Captured:|Type:|Topics:|People:|Visibility:|visibility:|---|\(?\d+\.?\d*%\s*match\)?|Found \d+|^\d+ recent|\[self\]|\[private\]|@private|@shared)/i;
+
+function isMetaLine(line: string): boolean {
+  const t = line.trim();
+  if (!t) return true;
+  if (META_RE.test(t)) return true;
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-/.test(t)) return true;
   return false;
 }
 
 /* ── Types ───────────────────────────────────────────────────────── */
 
 interface ParsedThought {
-  match: string;
-  date: string;
-  type: string;
-  topics: string[];
-  people: string[];
-  title: string;
-  content: string;
+  match: string; date: string; type: string;
+  topics: string[]; people: string[];
+  title: string; content: string;
 }
 
-/* ── Parser ──────────────────────────────────────────────────────── */
+interface GraphNode { id: string; name: string; type: string; color: string; val: number; x?: number; y?: number; }
+interface GraphLink { source: string; target: string; relation: string; support: number; }
+
+type ViewMode = "cards" | "graph" | "wiki";
+type Filter = "all" | "people" | "topics" | "missions";
+
+/* ── Parsers ─────────────────────────────────────────────────────── */
 
 function parseThoughts(text: string): ParsedThought[] {
   const blocks = text.split(/---\s*Result\s+\d+/);
@@ -87,252 +83,308 @@ function parseThoughts(text: string): ParsedThought[] {
     const topicsLine = block.match(/Topics:\s*(.+)/);
     const peopleLine = block.match(/People:\s*(.+)/);
     const lines = block.split("\n").filter((l) => l.trim());
-    let title = "";
-    let contentStart = 0;
+    let title = "", contentStart = 0;
     for (let i = 0; i < lines.length; i++) {
-      if (lines[i].trim().startsWith("#")) {
-        title = lines[i].trim().replace(/^#+\s*/, "").slice(0, 100);
-        contentStart = i + 1;
-        break;
-      }
+      if (lines[i].trim().startsWith("#")) { title = lines[i].trim().replace(/^#+\s*/, "").slice(0, 100); contentStart = i + 1; break; }
     }
     if (!title) {
-      const idx = lines.findIndex(
-        (l) => !l.match(/^(Captured|Type|Topics|People|\(|id:)/i) && l.trim().length > 10,
-      );
-      if (idx >= 0) {
-        title = lines[idx].trim().replace(/^#+\s*/, "").slice(0, 100);
-        contentStart = idx + 1;
+      for (let i = 0; i < lines.length; i++) {
+        const t = lines[i].trim();
+        if (!isMetaLine(t) && t.length > 10) { title = t.replace(/^#+\s*/, "").slice(0, 100); contentStart = i + 1; break; }
       }
     }
-    const contentLines = lines
-      .slice(contentStart)
-      .filter((l) => !l.match(/^(Captured|Type|Topics|People|\(|id:)/i) && l.trim());
+    const contentLines = lines.slice(contentStart).filter((l) => !isMetaLine(l));
     const topics = topicsLine?.[1]?.split(",").map((t) => t.trim()).filter(Boolean) ?? [];
     const people = peopleLine?.[1]?.split(",").map((p) => p.trim()).filter((p) => p && p !== "[object Object]") ?? [];
-    results.push({
-      match: matchLine?.[1] ?? "",
-      date: dateLine?.[1] ?? "",
-      type: typeLine?.[1] ?? "",
-      topics,
-      people,
-      title: title || "Untitled thought",
-      content: contentLines.slice(0, 4).join(" ").trim().slice(0, 300),
-    });
+    if (!title && contentLines.length > 0) { title = contentLines[0].replace(/^#+\s*/, "").slice(0, 100); contentLines.shift(); }
+    results.push({ match: matchLine?.[1] ?? "", date: dateLine?.[1]?.trim() ?? "", type: typeLine?.[1] ?? "", topics, people, title: title || "Untitled thought", content: contentLines.slice(0, 3).join(" ").trim().slice(0, 250) });
   }
   return results;
 }
 
-/** Parse the list endpoint (slightly different format) */
 function parseListThoughts(text: string): ParsedThought[] {
-  const blocks = text.split(/\n(?=\d+\.\s*\[)/);
+  const raw = text.replace(/^\d+ recent thought\(s\):?\s*/i, "");
+  const blocks = raw.split(/\n(?=\d+\.\s*\[)/);
   const results: ParsedThought[] = [];
   for (const block of blocks) {
     if (!block.trim()) continue;
-    const typeLine = block.match(/\[(\w+)\]/);
-    const topicsMatch = block.match(/\(([^)]+)\)/);
-    const dateMatch = block.match(/\d+\/\d+\/\d{4}/);
+    const typeMatch = block.match(/\[(\w+)\]/);
+    const topicsMatch = block.match(/\(([^)]+)\)\s*\[/);
+    const dateMatch = block.match(/\[(\d+\/\d+\/\d{4})\]/);
     const peopleLine = block.match(/People:\s*(.+)/);
     const lines = block.split("\n").filter((l) => l.trim());
-    let title = "";
-    for (const line of lines) {
-      const cleaned = line.replace(/^\d+\.\s*/, "").replace(/\[([^\]]*)\]\s*/, "").replace(/\([^)]*\)\s*\[[^\]]*\]/, "").trim();
-      if (cleaned.length > 5) { title = cleaned.replace(/^[#\s]+/, "").slice(0, 120); break; }
-    }
+    let title = "", contentStart = 0;
+    for (let i = 0; i < lines.length; i++) { if (lines[i].trim().startsWith("#")) { title = lines[i].trim().replace(/^#+\s*/, "").slice(0, 120); contentStart = i + 1; break; } }
+    if (!title) { for (let i = 1; i < lines.length; i++) { const t = lines[i].trim(); if (!isMetaLine(t) && t.length > 8 && !t.startsWith("[")) { title = t.replace(/^#+\s*/, "").slice(0, 120); contentStart = i + 1; break; } } }
+    if (!title) { const c = lines[0]?.replace(/^\d+\.\s*/, "").replace(/\[[^\]]*\]/g, "").replace(/\([^)]*\)/g, "").trim(); if (c && c.length > 3) { title = c.slice(0, 120); contentStart = 1; } }
     if (!title) continue;
     const topics = topicsMatch?.[1]?.split(",").map((t) => t.trim()).filter(Boolean) ?? [];
     const people = peopleLine?.[1]?.split(",").map((p) => p.trim()).filter((p) => p && p !== "[object Object]") ?? [];
-    const contentLines = lines.slice(1).filter((l) => !l.match(/^(id:|People:)/)).join(" ").trim().slice(0, 300);
-    results.push({ match: "", date: dateMatch?.[0] ?? "", type: typeLine?.[1] ?? "", topics, people, title, content: contentLines });
+    const contentLines = lines.slice(contentStart).filter((l) => !isMetaLine(l));
+    results.push({ match: "", date: dateMatch?.[1] ?? "", type: typeMatch?.[1] ?? "", topics, people, title, content: contentLines.slice(0, 3).join(" ").trim().slice(0, 250) });
   }
   return results;
 }
 
-/* ── Filter types ────────────────────────────────────────────────── */
-type Filter = "all" | "people" | "topics" | "missions";
+function isNightCard(thought: ParsedThought, index: number): boolean {
+  if (thought.content.length > 60 && NIGHT_TYPES.has(thought.type)) return true;
+  if (index % 4 === 2 && thought.content.length > 30) return true;
+  return false;
+}
 
-/* ── Night Card Component ────────────────────────────────────────── */
+/* ── View mode icons ─────────────────────────────────────────────── */
+
+const CardIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+    <rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" />
+    <rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" />
+  </svg>
+);
+
+const GraphIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+    <circle cx="6" cy="6" r="3" /><circle cx="18" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="18" r="3" />
+    <line x1="8.5" y1="7.5" x2="15.5" y2="16.5" /><line x1="15.5" y1="7.5" x2="8.5" y2="16.5" />
+  </svg>
+);
+
+const WikiIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+    <path d="M4 6h16" /><path d="M4 10h16" /><path d="M4 14h10" /><path d="M4 18h8" />
+  </svg>
+);
+
+/* ── Night Card ──────────────────────────────────────────────────── */
 
 function NightCard({ thought }: { thought: ParsedThought }) {
   const typeColor = TYPE_COLORS[thought.type] ?? "#888";
   const initial = thought.title[0]?.toUpperCase() ?? "?";
-
   return (
     <div className="rounded-2xl overflow-hidden mb-3 break-inside-avoid bg-[#1c1c1e] border border-white/[0.06] group cursor-pointer hover:border-white/[0.12] transition-all">
-      {/* Header: avatar + name */}
       <div className="flex items-center gap-2.5 px-4 pt-4 pb-2">
-        <div
-          className="w-8 h-8 rounded-full flex items-center justify-center text-white text-[11px] font-bold shrink-0"
-          style={{ background: typeColor }}
-        >
-          {initial}
-        </div>
+        <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-[11px] font-bold shrink-0" style={{ background: typeColor }}>{initial}</div>
         <div className="flex-1 min-w-0">
-          <h3 className="text-white font-semibold text-sm leading-tight truncate">
-            {thought.title}
-          </h3>
+          <h3 className="text-white font-semibold text-[13px] leading-tight truncate">{thought.title}</h3>
           <p className="text-white/30 text-[11px]">@{thought.type || "thought"}</p>
         </div>
-        {thought.match && (
-          <span className="text-white/50 text-xs font-medium shrink-0">{thought.match}</span>
-        )}
+        {thought.match && <span className="text-white/50 text-xs font-medium shrink-0">{thought.match}</span>}
       </div>
-
-      {/* Body text */}
-      {thought.content && (
-        <div className="px-4 pb-3">
-          <p className="text-white/70 text-[13px] leading-relaxed line-clamp-4">
-            {thought.content}
-          </p>
-        </div>
-      )}
-
-      {/* Timestamp + hashtag tags */}
+      {thought.content && <div className="px-4 pb-3"><p className="text-white/60 text-[13px] leading-relaxed line-clamp-4">{thought.content}</p></div>}
       <div className="px-4 pb-2 flex items-center gap-2 flex-wrap">
-        {thought.date && (
-          <span className="text-white/20 text-[11px]">{thought.date}</span>
-        )}
-        {thought.topics.slice(0, 3).map((t) => (
-          <span key={t} className="text-white/25 text-[11px]">#{t.replace(/\s+/g, "-")}</span>
-        ))}
+        {thought.date && <span className="text-white/20 text-[11px]">{thought.date}</span>}
+        {thought.topics.slice(0, 3).map((t) => <span key={t} className="text-white/25 text-[11px]">#{t.replace(/\s+/g, "-")}</span>)}
       </div>
-
-      {/* People row */}
       {thought.people.length > 0 && (
         <div className="px-4 pb-2 flex items-center gap-1.5">
-          {thought.people.slice(0, 3).map((p) => (
-            <div
-              key={p}
-              className="w-5 h-5 rounded-full flex items-center justify-center text-white text-[8px] font-bold"
-              style={{ background: TYPE_COLORS.person }}
-            >
-              {p[0]}
-            </div>
-          ))}
-          <span className="text-white/20 text-[10px] ml-1">
-            {thought.people.slice(0, 2).join(", ")}
-          </span>
+          {thought.people.slice(0, 3).map((p) => <div key={p} className="w-5 h-5 rounded-full flex items-center justify-center text-white text-[8px] font-bold" style={{ background: TYPE_COLORS.person }}>{p[0]}</div>)}
+          <span className="text-white/20 text-[10px] ml-1">{thought.people.slice(0, 2).join(", ")}</span>
         </div>
       )}
-
-      {/* Reply bar */}
       <div className="px-4 py-3 border-t border-white/[0.04] flex items-center gap-3">
-        <div className="flex-1 bg-white/[0.04] rounded-full px-3 py-1.5 text-white/15 text-xs">
-          Reply directly...
-        </div>
-        <button className="text-white/15 hover:text-white/40 transition-colors">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <circle cx="12" cy="12" r="10" /><path d="M8 14s1.5 2 4 2 4-2 4-2" /><line x1="9" y1="9" x2="9.01" y2="9" /><line x1="15" y1="9" x2="15.01" y2="9" />
-          </svg>
-        </button>
-        <button className="text-white/15 hover:text-orange-400/60 transition-colors text-sm">
-          🔥
-        </button>
+        <div className="flex-1 bg-white/[0.04] rounded-full px-3 py-1.5 text-white/15 text-xs">Reply directly...</div>
+        <span className="text-white/15 text-sm cursor-pointer hover:text-white/30">☺</span>
+        <span className="text-white/15 text-sm cursor-pointer hover:text-orange-400/60">🔥</span>
       </div>
     </div>
   );
 }
 
-/* ── Visual Card Component ───────────────────────────────────────── */
+/* ── Visual Card ─────────────────────────────────────────────────── */
 
 function VisualCard({ thought, index }: { thought: ParsedThought; index: number }) {
   const gradient = CARD_GRADIENTS[index % CARD_GRADIENTS.length];
   const heightClass = VISUAL_HEIGHTS[index % VISUAL_HEIGHTS.length];
-  const typeColor = TYPE_COLORS[thought.type] ?? TYPE_COLORS.note ?? "#888";
+  const typeColor = TYPE_COLORS[thought.type] ?? "#888";
   const initial = thought.title[0]?.toUpperCase() ?? "?";
-  const hasContent = thought.content.length > 20;
-
   return (
-    <div
-      className={`${heightClass} rounded-2xl overflow-hidden relative mb-3 group cursor-pointer break-inside-avoid`}
-      style={{ background: gradient }}
-    >
-      {/* Large decorative initial */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-[40%] text-[120px] font-bold text-white/[0.06] select-none leading-none pointer-events-none">
-        {initial}
-      </div>
-
-      {/* Subtle type accent glow */}
-      <div
-        className="absolute inset-0 opacity-20 pointer-events-none"
-        style={{ background: `radial-gradient(circle at 30% 70%, ${typeColor}40 0%, transparent 60%)` }}
-      />
-
-      {/* Hover overlay */}
+    <div className={`${heightClass} rounded-2xl overflow-hidden relative mb-3 group cursor-pointer break-inside-avoid`} style={{ background: gradient }}>
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-[40%] text-[120px] font-bold text-white/[0.06] select-none leading-none pointer-events-none">{initial}</div>
+      <div className="absolute inset-0 opacity-20 pointer-events-none" style={{ background: `radial-gradient(circle at 30% 70%, ${typeColor}40 0%, transparent 60%)` }} />
       <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors pointer-events-none" />
-
-      {/* Content overlay at bottom */}
-      <div className="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-black/60 via-black/30 to-transparent">
+      <div className="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-black/70 via-black/40 to-transparent">
         <div className="flex items-center gap-2 mb-1">
-          <div
-            className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[10px] font-bold border border-white/10"
-            style={{ background: typeColor }}
-          >
-            {initial}
-          </div>
+          <div className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[10px] font-bold border border-white/10" style={{ background: typeColor }}>{initial}</div>
           <div className="flex-1 min-w-0">
-            <h3 className="text-white font-semibold text-sm leading-tight line-clamp-2">
-              {thought.title}
-            </h3>
+            <h3 className="text-white font-semibold text-[13px] leading-tight line-clamp-2">{thought.title}</h3>
             <p className="text-white/40 text-[11px]">@{thought.type || "thought"}</p>
           </div>
-          <span className="text-white/80 text-sm font-semibold shrink-0">
-            {thought.match
-              ? thought.match
-              : thought.topics.length > 0
-                ? `${thought.topics.length}`
-                : ""}
-          </span>
+          <span className="text-white/80 text-sm font-semibold shrink-0">{thought.match || (thought.topics.length > 0 ? `${thought.topics.length}` : "")}</span>
         </div>
+        {thought.topics.length > 0 && <div className="flex flex-wrap gap-1 mt-2">{thought.topics.slice(0, 2).map((t) => <span key={t} className="bg-white/[0.08] text-white/40 text-[9px] px-2 py-0.5 rounded-full">{t}</span>)}</div>}
+      </div>
+      {thought.date && <span className="absolute top-3 right-3 text-white/20 text-[10px] bg-black/30 backdrop-blur-sm rounded-full px-2 py-0.5">{thought.date}</span>}
+      {thought.people.length > 0 && <div className="absolute top-3 left-3 flex -space-x-1.5">{thought.people.slice(0, 3).map((p, j) => <div key={p} className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[8px] font-bold border border-black/30" style={{ background: TYPE_COLORS.person, zIndex: 3 - j }}>{p[0]}</div>)}</div>}
+    </div>
+  );
+}
 
-        {hasContent && (
-          <p className="text-white/30 text-[11px] leading-relaxed line-clamp-2 mt-1">
-            {thought.content}
-          </p>
-        )}
+/* ── Graph View ──────────────────────────────────────────────────── */
 
-        {thought.topics.length > 0 && (
-          <div className="flex flex-wrap gap-1 mt-2">
-            {thought.topics.slice(0, 2).map((t) => (
-              <span key={t} className="bg-white/[0.08] text-white/40 text-[9px] px-2 py-0.5 rounded-full">{t}</span>
-            ))}
-          </div>
-        )}
+function GraphView() {
+  const [graphData, setGraphData] = useState<{ nodes: GraphNode[]; links: GraphLink[] } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<GraphNode | null>(null);
+  const [typeFilter, setTypeFilter] = useState("");
+  const graphRef = useRef<any>(null);
+
+  useEffect(() => {
+    async function load() {
+      try {
+        const resp = await fetch(`${API_BASE}/api/graph/data`);
+        const data = await resp.json();
+        const entities = data.entities ?? [];
+        const edges = data.edges ?? [];
+        const entityIds = new Set(entities.map((e: any) => e.id));
+        const nodes: GraphNode[] = entities.map((e: any) => ({
+          id: String(e.id), name: e.canonical_name, type: e.entity_type,
+          color: TYPE_COLORS[e.entity_type] ?? "#888", val: 1,
+        }));
+        const links: GraphLink[] = edges
+          .filter((e: any) => entityIds.has(e.from_entity_id) && entityIds.has(e.to_entity_id))
+          .map((e: any) => ({ source: String(e.from_entity_id), target: String(e.to_entity_id), relation: e.relation, support: e.support_count }));
+        const counts = new Map<string, number>();
+        for (const l of links) { counts.set(l.source, (counts.get(l.source) ?? 0) + 1); counts.set(l.target, (counts.get(l.target) ?? 0) + 1); }
+        for (const n of nodes) n.val = Math.max(1, counts.get(n.id) ?? 0);
+        setGraphData({ nodes, links });
+      } catch (err) { console.error("Graph load failed:", err); }
+      finally { setLoading(false); }
+    }
+    load();
+  }, []);
+
+  const handleNodeClick = useCallback((node: any) => {
+    setSelected(node);
+    if (graphRef.current) { graphRef.current.centerAt(node.x, node.y, 500); graphRef.current.zoom(3, 500); }
+  }, []);
+
+  const filteredData = graphData ? {
+    nodes: typeFilter ? graphData.nodes.filter((n) => n.type === typeFilter) : graphData.nodes,
+    links: typeFilter ? graphData.links.filter((l) => {
+      const ids = new Set(graphData.nodes.filter((n) => n.type === typeFilter).map((n) => n.id));
+      return ids.has(l.source as string) && ids.has(l.target as string);
+    }) : graphData.links,
+  } : null;
+
+  if (loading) return (
+    <div className="flex items-center justify-center h-[60vh]">
+      <div className="text-center">
+        <div className="w-8 h-8 border-2 border-white/20 border-t-white/60 rounded-full animate-spin mx-auto mb-4" />
+        <p className="text-white/30 text-sm">Loading graph...</p>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex-1 relative">
+      {/* Entity type filters */}
+      <div className="absolute top-3 left-3 z-10 flex gap-1.5">
+        <button onClick={() => setTypeFilter("")}
+          className={`text-[11px] px-3 py-1 rounded-full transition-colors ${!typeFilter ? "bg-white text-black" : "bg-black/40 backdrop-blur-sm text-white/40 hover:text-white"}`}>All</button>
+        {Object.entries(TYPE_COLORS).slice(0, 6).map(([type, color]) => (
+          <button key={type} onClick={() => setTypeFilter(typeFilter === type ? "" : type)}
+            className="text-[11px] px-3 py-1 rounded-full transition-colors backdrop-blur-sm"
+            style={{ backgroundColor: typeFilter === type ? color : "rgba(0,0,0,0.4)", color: typeFilter === type ? "#000" : "rgba(255,255,255,0.4)" }}>
+            {type}
+          </button>
+        ))}
       </div>
 
-      {/* Date badge top-right */}
-      {thought.date && (
-        <div className="absolute top-3 right-3">
-          <span className="text-white/20 text-[10px] bg-black/20 backdrop-blur-sm rounded-full px-2 py-0.5">
-            {thought.date}
-          </span>
-        </div>
+      {/* Stats */}
+      <div className="absolute top-3 right-3 z-10 text-white/20 text-[11px] bg-black/40 backdrop-blur-sm rounded-full px-3 py-1">
+        {filteredData?.nodes.length ?? 0} entities · {filteredData?.links.length ?? 0} edges
+      </div>
+
+      {filteredData && typeof window !== "undefined" && (
+        <ForceGraph2D
+          ref={graphRef} graphData={filteredData}
+          nodeLabel={(node: any) => `${node.name} (${node.type})`}
+          nodeColor={(node: any) => node.color} nodeRelSize={4} nodeVal={(node: any) => node.val}
+          linkColor={() => "rgba(255,255,255,0.06)"} linkWidth={(link: any) => Math.min(link.support, 5)}
+          onNodeClick={handleNodeClick as any} backgroundColor="#0a0a0a" cooldownTicks={100}
+          nodeCanvasObject={(node: any, ctx: CanvasRenderingContext2D, globalScale: number) => {
+            const nodeSize = Math.sqrt(node.val) * 4;
+            ctx.beginPath(); ctx.arc(node.x, node.y, nodeSize, 0, 2 * Math.PI);
+            ctx.fillStyle = node.color; ctx.fill();
+            if (globalScale > 0.8) {
+              const fontSize = Math.max(10 / globalScale, 1.5);
+              ctx.font = `${fontSize}px "Neue Haas Grotesk Text Pro", system-ui, sans-serif`;
+              ctx.textAlign = "center"; ctx.textBaseline = "middle";
+              ctx.fillStyle = "rgba(255,255,255,0.8)";
+              ctx.fillText(node.name, node.x, node.y + nodeSize + fontSize);
+            }
+          }}
+        />
       )}
 
-      {/* People badges top-left */}
-      {thought.people.length > 0 && (
-        <div className="absolute top-3 left-3 flex -space-x-1.5">
-          {thought.people.slice(0, 3).map((p, j) => (
-            <div
-              key={p}
-              className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[8px] font-bold border border-black/30"
-              style={{ background: TYPE_COLORS.person, zIndex: 3 - j }}
-            >
-              {p[0]}
+      {/* Selected entity panel */}
+      {selected && (
+        <div className="absolute bottom-6 left-4 right-4 z-20">
+          <div className="bg-[#141420]/90 backdrop-blur-2xl rounded-2xl p-4 border border-white/[0.06] flex justify-between items-center">
+            <div>
+              <p className="text-white font-bold">{selected.name}</p>
+              <p className="text-sm mt-0.5" style={{ color: selected.color }}>{selected.type} · {selected.val} connections</p>
             </div>
-          ))}
+            <div className="flex gap-2">
+              <Link href={`/brain/entity/${encodeURIComponent(selected.name)}`}
+                className="px-4 py-2 bg-white/[0.08] rounded-full text-white text-xs hover:bg-white/[0.15] transition-colors">View</Link>
+              <button onClick={() => setSelected(null)} className="text-white/30 hover:text-white text-lg px-2">✕</button>
+            </div>
+          </div>
         </div>
       )}
     </div>
   );
 }
 
-/* ── Main Component ──────────────────────────────────────────────── */
+/* ── Wiki View (placeholder) ─────────────────────────────────────── */
+
+function WikiView({ thoughts }: { thoughts: ParsedThought[] }) {
+  return (
+    <div className="flex-1 overflow-y-auto px-6 pb-6">
+      <div className="max-w-3xl mx-auto space-y-6 pt-4">
+        {thoughts.length === 0 ? (
+          <div className="text-center py-20">
+            <p className="text-white/30 text-sm">No entries to display.</p>
+          </div>
+        ) : thoughts.map((thought, i) => {
+          const typeColor = TYPE_COLORS[thought.type] ?? "#888";
+          return (
+            <article key={i} className="border-b border-white/[0.04] pb-5">
+              <div className="flex items-center gap-2 mb-2">
+                <div className="w-2 h-2 rounded-full" style={{ background: typeColor }} />
+                <span className="text-white/30 text-[11px] capitalize">{thought.type}</span>
+                {thought.date && <span className="text-white/20 text-[11px]">· {thought.date}</span>}
+                {thought.match && <span className="text-white/20 text-[11px]">· {thought.match}</span>}
+              </div>
+              <h2 className="text-white font-semibold text-base leading-snug">{thought.title}</h2>
+              {thought.content && (
+                <p className="text-white/50 text-sm leading-relaxed mt-2">{thought.content}</p>
+              )}
+              <div className="flex items-center gap-2 mt-3 flex-wrap">
+                {thought.topics.map((t) => (
+                  <span key={t} className="text-white/20 text-[11px] bg-white/[0.04] px-2 py-0.5 rounded-full">{t}</span>
+                ))}
+                {thought.people.filter((p) => p !== "[object Object]").map((p) => (
+                  <Link key={p} href={`/brain/entity/${encodeURIComponent(p)}`}
+                    className="text-[#e99a4e]/50 text-[11px] bg-[#e99a4e]/[0.06] px-2 py-0.5 rounded-full hover:bg-[#e99a4e]/[0.12] transition-colors">
+                    {p}
+                  </Link>
+                ))}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ── Main ────────────────────────────────────────────────────────── */
 
 function SearchContent() {
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get("q") ?? "";
-  const { stats } = useBrain();
+  const initialView = (searchParams.get("view") as ViewMode) || "cards";
 
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<ParsedThought[]>([]);
@@ -340,65 +392,74 @@ function SearchContent() {
   const [searching, setSearching] = useState(false);
   const [loadingBrowse, setLoadingBrowse] = useState(true);
   const [activeFilter, setActiveFilter] = useState<Filter>("all");
+  const [viewMode, setViewMode] = useState<ViewMode>(initialView);
   const [federated, setFederated] = useState(false);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     async function loadRecent() {
-      try {
-        const text = await brainList({ limit: 30 });
-        setBrowsing(parseListThoughts(text));
-      } catch { /* silent */ }
+      try { const text = await brainList({ limit: 30 }); setBrowsing(parseListThoughts(text)); }
+      catch { /* silent */ }
       finally { setLoadingBrowse(false); }
     }
     loadRecent();
   }, []);
 
-  const handleSearch = useCallback(
-    async (e?: React.FormEvent) => {
-      e?.preventDefault();
-      if (!query.trim()) return;
-      setSearching(true);
-      setResults([]);
-      try {
-        if (federated) {
-          const resp = await fetch(`${API_BASE}/api/federation/search?q=${encodeURIComponent(query)}&limit=20`);
-          const data = await resp.json();
-          setResults(parseThoughts(data.text ?? ""));
-        } else {
-          const text = await brainSearch(query, 20);
-          setResults(parseThoughts(text));
-        }
-      } catch (err) { console.error("Search failed:", err); }
-      finally { setSearching(false); }
-    },
-    [query, federated],
-  );
+  const doSearch = useCallback(async (q: string) => {
+    if (!q.trim()) { setResults([]); return; }
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setSearching(true);
+    try {
+      const url = federated
+        ? `${API_BASE}/api/federation/search?q=${encodeURIComponent(q)}&limit=20`
+        : `${API_BASE}/api/brain/search?q=${encodeURIComponent(q)}&limit=20`;
+      const resp = await fetch(url, { signal: controller.signal });
+      const data = await resp.json();
+      setResults(parseThoughts(data.text ?? ""));
+    } catch (err) { if ((err as Error).name !== "AbortError") console.error("Search failed:", err); }
+    finally { setSearching(false); }
+  }, [federated]);
 
-  useEffect(() => { if (initialQuery) handleSearch(); }, []);
+  const onQueryChange = useCallback((value: string) => {
+    setQuery(value);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (!value.trim()) { setResults([]); return; }
+    debounceRef.current = setTimeout(() => doSearch(value), 300);
+  }, [doSearch]);
+
+  const handleSubmit = useCallback((e: React.FormEvent) => {
+    e.preventDefault();
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    doSearch(query);
+  }, [query, doSearch]);
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (initialQuery) doSearch(initialQuery); }, []);
 
   const hasSearched = results.length > 0;
   let displayThoughts = hasSearched ? results : browsing;
-
-  if (activeFilter === "people") {
-    displayThoughts = displayThoughts.filter((t) => t.people.length > 0 || t.type === "person");
-  } else if (activeFilter === "topics") {
-    displayThoughts = displayThoughts.filter((t) => t.topics.length > 0 || t.type === "topic");
-  } else if (activeFilter === "missions") {
-    displayThoughts = displayThoughts.filter((t) => t.type === "task" || t.type === "plan" || t.type === "decision");
-  }
+  if (activeFilter === "people") displayThoughts = displayThoughts.filter((t) => t.people.length > 0 || t.type === "person");
+  else if (activeFilter === "topics") displayThoughts = displayThoughts.filter((t) => t.topics.length > 0 || t.type === "topic");
+  else if (activeFilter === "missions") displayThoughts = displayThoughts.filter((t) => t.type === "task" || t.type === "plan" || t.type === "decision");
 
   const filters: { key: Filter; label: string }[] = [
-    { key: "all", label: "All" },
-    { key: "people", label: "People" },
-    { key: "topics", label: "Topics" },
-    { key: "missions", label: "Missions" },
+    { key: "people", label: "People" }, { key: "topics", label: "Topics" }, { key: "missions", label: "Missions" },
+  ];
+
+  const views: { key: ViewMode; label: string; icon: React.FC }[] = [
+    { key: "cards", label: "Cards", icon: CardIcon },
+    { key: "graph", label: "Graph", icon: GraphIcon },
+    { key: "wiki", label: "Wiki", icon: WikiIcon },
   ];
 
   return (
     <AppShell bg="#0a0a0a">
       <div className="h-full flex flex-col overflow-hidden">
         {/* ── Top bar ─────────────────────────────────────────── */}
-        <div className="flex items-center justify-between px-6 py-4 relative z-10 shrink-0">
+        <div className="flex items-center justify-between px-6 py-3 relative z-10 shrink-0">
           <div className="flex items-center gap-2 text-white">
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
               <circle cx="12" cy="12" r="10" /><path d="M2 12h20" />
@@ -408,16 +469,15 @@ function SearchContent() {
           </div>
 
           <div className="flex items-center gap-2">
-            <form onSubmit={handleSearch} className="relative">
+            {/* Search input */}
+            <form onSubmit={handleSubmit} className="relative">
               <div className="flex items-center bg-white/[0.08] backdrop-blur-md rounded-full pl-4 pr-1 py-1 border border-white/[0.06]">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth="2" className="shrink-0">
                   <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
                 </svg>
-                <input
-                  type="text" value={query} onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Start Search"
-                  className="bg-transparent text-white text-sm placeholder:text-white/40 px-3 py-1.5 focus:outline-none w-[180px]"
-                />
+                <input type="text" value={query} onChange={(e) => onQueryChange(e.target.value)}
+                  placeholder="Start Search" autoFocus
+                  className="bg-transparent text-white text-sm placeholder:text-white/40 px-3 py-1.5 focus:outline-none w-[180px]" />
                 {query && (
                   <button type="submit" disabled={searching}
                     className="px-3 py-1 bg-white/10 rounded-full text-white/60 text-xs hover:bg-white/20 transition-colors">
@@ -427,16 +487,31 @@ function SearchContent() {
               </div>
             </form>
 
-            {filters.slice(1).map((f) => (
-              <button key={f.key}
-                onClick={() => setActiveFilter(activeFilter === f.key ? "all" : f.key)}
+            {/* Content filters */}
+            {filters.map((f) => (
+              <button key={f.key} onClick={() => setActiveFilter(activeFilter === f.key ? "all" : f.key)}
                 className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
                   activeFilter === f.key ? "bg-white text-black" : "bg-white/[0.08] text-white/70 hover:bg-white/[0.15]"
-                }`}>
-                {f.label}
-              </button>
+                }`}>{f.label}</button>
             ))}
 
+            {/* Divider */}
+            <div className="w-px h-6 bg-white/[0.08]" />
+
+            {/* View mode toggles */}
+            <div className="flex items-center bg-white/[0.04] rounded-full p-0.5 border border-white/[0.04]">
+              {views.map((v) => (
+                <button key={v.key} onClick={() => setViewMode(v.key)}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium transition-colors ${
+                    viewMode === v.key ? "bg-white/[0.12] text-white" : "text-white/30 hover:text-white/60"
+                  }`} title={v.label}>
+                  <v.icon />
+                  <span className="hidden lg:inline">{v.label}</span>
+                </button>
+              ))}
+            </div>
+
+            {/* Federated toggle */}
             <button onClick={() => setFederated(!federated)}
               className={`px-3 py-2 rounded-full text-xs font-medium transition-colors ${
                 federated ? "bg-purple-500/30 text-purple-300 border border-purple-500/30" : "bg-white/[0.04] text-white/30 hover:text-white/50"
@@ -449,43 +524,38 @@ function SearchContent() {
           </div>
 
           <Link href="/profile"
-            className="w-9 h-9 rounded-full bg-gradient-to-br from-purple-400 to-blue-500 flex items-center justify-center text-white text-sm font-bold">
-            D
-          </Link>
+            className="w-9 h-9 rounded-full bg-gradient-to-br from-purple-400 to-blue-500 flex items-center justify-center text-white text-sm font-bold">D</Link>
         </div>
 
-        {/* ── Masonry grid (mixed visual + night cards) ───────── */}
-        <div className="flex-1 overflow-y-auto px-4 pb-6">
-          {(searching || loadingBrowse) && displayThoughts.length === 0 ? (
-            <div className="flex items-center justify-center h-[60vh]">
-              <div className="text-center">
-                <div className="w-8 h-8 border-2 border-white/20 border-t-white/60 rounded-full animate-spin mx-auto mb-4" />
-                <p className="text-white/30 text-sm">
-                  {searching ? "Searching your brain..." : "Loading thoughts..."}
-                </p>
+        {/* ── View content ────────────────────────────────────── */}
+        {viewMode === "cards" && (
+          <div className="flex-1 overflow-y-auto px-4 pb-6">
+            {(searching || loadingBrowse) && displayThoughts.length === 0 ? (
+              <div className="flex items-center justify-center h-[60vh]">
+                <div className="text-center">
+                  <div className="w-8 h-8 border-2 border-white/20 border-t-white/60 rounded-full animate-spin mx-auto mb-4" />
+                  <p className="text-white/30 text-sm">{searching ? "Searching..." : "Loading..."}</p>
+                </div>
               </div>
-            </div>
-          ) : displayThoughts.length === 0 ? (
-            <div className="flex items-center justify-center h-[60vh]">
-              <div className="text-center">
+            ) : displayThoughts.length === 0 ? (
+              <div className="flex items-center justify-center h-[60vh]">
                 <p className="text-white/30 text-sm">No thoughts found.</p>
-                <p className="text-white/15 text-xs mt-2">Try a different search or filter.</p>
               </div>
-            </div>
-          ) : (
-            <div style={{ columns: "4 240px", columnGap: "12px" }}>
-              {displayThoughts.map((thought, i) =>
-                isNightCard(thought, i) ? (
-                  <NightCard key={i} thought={thought} />
-                ) : (
-                  <VisualCard key={i} thought={thought} index={i} />
-                ),
-              )}
-            </div>
-          )}
-        </div>
+            ) : (
+              <div style={{ columns: "4 240px", columnGap: "12px" }}>
+                {displayThoughts.map((thought, i) =>
+                  isNightCard(thought, i) ? <NightCard key={i} thought={thought} /> : <VisualCard key={i} thought={thought} index={i} />
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
-        {/* ── Floating mic button (bottom-right) ──────────────── */}
+        {viewMode === "graph" && <GraphView />}
+
+        {viewMode === "wiki" && <WikiView thoughts={displayThoughts} />}
+
+        {/* Floating DOT button */}
         <Link href="/dot"
           className="fixed bottom-6 right-6 z-30 w-12 h-12 rounded-full bg-white/[0.1] backdrop-blur-xl border border-white/[0.08] flex items-center justify-center text-white/60 hover:text-white hover:bg-white/[0.2] transition-all shadow-2xl"
           title="Ask DOT">
@@ -502,11 +572,7 @@ function SearchContent() {
 export default function SearchPage() {
   return (
     <Suspense fallback={
-      <AppShell bg="#0a0a0a">
-        <div className="flex items-center justify-center h-screen">
-          <div className="w-8 h-8 border-2 border-white/20 border-t-white/60 rounded-full animate-spin" />
-        </div>
-      </AppShell>
+      <AppShell bg="#0a0a0a"><div className="flex items-center justify-center h-screen"><div className="w-8 h-8 border-2 border-white/20 border-t-white/60 rounded-full animate-spin" /></div></AppShell>
     }>
       <SearchContent />
     </Suspense>
