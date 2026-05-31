@@ -10,6 +10,15 @@ import { brainSearch, brainList, useBrain } from "@/lib/brain-context";
 
 const ForceGraph2D = dynamic(() => import("react-force-graph-2d"), { ssr: false });
 
+const Globe = dynamic(() => import("@/components/Globe"), {
+  ssr: false,
+  loading: () => (
+    <div className="absolute inset-0 flex items-center justify-center">
+      <div className="w-6 h-6 border-2 border-white/10 border-t-white/30 rounded-full animate-spin" />
+    </div>
+  ),
+});
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
 /* ── Visual card gradients ───────────────────────────────────────── */
@@ -679,8 +688,15 @@ function SearchContent() {
             className="w-9 h-9 rounded-full bg-gradient-to-br from-purple-400 to-blue-500 flex items-center justify-center text-white text-sm font-bold pointer-events-auto shadow-lg shadow-black/30">D</Link>
         </div>
 
+        {/* ── Globe default view (no query active) ──────────── */}
+        {!query && !hasSearched && viewMode === "cards" && (
+          <div className="absolute inset-0 z-0">
+            <Globe className="absolute inset-0" />
+          </div>
+        )}
+
         {/* ── View content ────────────────────────────────────── */}
-        {viewMode === "cards" && (
+        {viewMode === "cards" && (query || hasSearched) && (
           (searching || loadingBrowse) && displayThoughts.length === 0 ? (
             <div className="flex-1 flex items-center justify-center">
               <div className="text-center">

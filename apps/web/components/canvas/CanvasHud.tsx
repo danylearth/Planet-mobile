@@ -29,7 +29,7 @@ export function CanvasHud({ deadlineAt, budgetRemaining, budgetCurrency }: Canva
   const formattedBudget = budgetRemaining.toLocaleString("en-US");
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-30 flex items-end justify-center">
+    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-30 flex items-end justify-center">
       <div className="flex items-end gap-8 px-8 py-2">
         <div className="flex flex-col items-center">
           <span className="text-[#FFD700] text-sm font-bold tracking-wide">Dedline</span>

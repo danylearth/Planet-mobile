@@ -8,11 +8,13 @@ interface AppShellProps {
   children: React.ReactNode;
   /** Show the capture (+) button in sidebar. Default: true */
   showCapture?: boolean;
+  /** Show the left sidebar. Default: true */
+  showSidebar?: boolean;
   /** Custom background. Default: dark gradient */
   bg?: string;
 }
 
-export function AppShell({ children, showCapture = true, bg }: AppShellProps) {
+export function AppShell({ children, showCapture = true, showSidebar = true, bg }: AppShellProps) {
   const [captureOpen, setCaptureOpen] = useState(false);
   const [captureText, setCaptureText] = useState("");
   const [capturing, setCapturing] = useState(false);
@@ -39,7 +41,7 @@ export function AppShell({ children, showCapture = true, bg }: AppShellProps) {
         background: bg ?? "linear-gradient(135deg, #0a0a0a 0%, #0f0f1a 50%, #0a0a0a 100%)",
       }}
     >
-      <Sidebar />
+      {showSidebar && <Sidebar />}
 
       {/* Main content area — full bleed, cards go behind floating sidebar */}
       <div className="absolute inset-0 overflow-auto">

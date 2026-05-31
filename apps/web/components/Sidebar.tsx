@@ -57,6 +57,22 @@ const PlusIcon = () => (
   </svg>
 );
 
+const CanvasIcon = ({ active }: { active?: boolean }) => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? "2" : "1.5"}>
+    <rect x="3" y="5" width="6" height="6" rx="1.5" />
+    <rect x="15" y="13" width="6" height="6" rx="1.5" />
+    <rect x="3" y="15" width="6" height="4" rx="1.5" />
+    <path d="M9 8h4a2 2 0 0 1 2 2v6" />
+  </svg>
+);
+
+const TimeIcon = ({ active }: { active?: boolean }) => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? "2" : "1.5"}>
+    <circle cx="12" cy="12" r="9" />
+    <polyline points="12 7 12 12 15 14" />
+  </svg>
+);
+
 /* ── Nav items ───────────────────────────────────────────────────── */
 
 const navItems = [
@@ -64,7 +80,9 @@ const navItems = [
   { href: "/brain/search", label: "Search", icon: SearchIcon, match: (p: string) => p.startsWith("/brain/search") || p.startsWith("/brain/entity") },
   { href: "/brain/search?view=graph", label: "Graph", icon: GraphIcon, match: (p: string) => p === "/brain/graph" },
   { href: "/dot", label: "DOT", icon: ChatIcon, match: (p: string) => p === "/dot" },
-  { href: "/missions", label: "Missions", icon: MissionsIcon, match: (p: string) => p.startsWith("/missions") },
+  { href: "/missions", label: "Missions", icon: MissionsIcon, match: (p: string) => p.startsWith("/missions") && !p.includes("/canvas") },
+  { href: "/time", label: "Time", icon: TimeIcon, match: (p: string) => p.startsWith("/time") },
+  { href: "/missions/m1/canvas", label: "Canvas", icon: CanvasIcon, match: (p: string) => p.includes("/canvas") },
   { href: "/federation", label: "Peers", icon: PeersIcon, match: (p: string) => p.startsWith("/federation") },
   { href: "/profile", label: "Profile", icon: ProfileIcon, match: (p: string) => p === "/profile" },
 ];

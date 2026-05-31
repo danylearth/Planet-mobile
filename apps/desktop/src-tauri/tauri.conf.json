@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "identifier": "earth.planet.app",
   "build": {
-    "devUrl": "http://localhost:3000",
+    "devUrl": "http://localhost:3000/canvas",
+    "frontendDist": "http://localhost:3000/canvas",
     "beforeDevCommand": "",
     "beforeBuildCommand": ""
   },

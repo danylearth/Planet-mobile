@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { NodeAssignee } from "./NodeAssignee";
 
 export interface MapNodeData {
   title: string;
@@ -9,11 +10,15 @@ export interface MapNodeData {
   href?: string;
   mapImage?: string;
   onAddNext?: (sourceId: string) => void;
+  assigneeId?: string;
+  assigneeName?: string;
+  assigneeAvatarUrl?: string;
+  [key: string]: unknown;
 }
 
-export function MapNode({ id, data }: NodeProps & { data: MapNodeData }) {
+export function MapNode({ id, data, selected }: NodeProps & { data: MapNodeData }) {
   return (
-    <div className="group relative">
+    <div className={`group relative ${selected ? "ring-2 ring-white/30 rounded-[28px]" : ""}`}>
       <Handle type="target" position={Position.Left} className="!opacity-0 !pointer-events-none" />
       <Handle type="source" position={Position.Right} className="!opacity-0 !pointer-events-none" />
       <div className="relative w-[230px] h-[270px] rounded-[28px] border border-white/15 overflow-hidden bg-[#0a0f14]">
@@ -30,7 +35,7 @@ export function MapNode({ id, data }: NodeProps & { data: MapNodeData }) {
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,transparent_30%,rgba(0,0,0,0.6)_100%)]" />
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/80 border border-white/30 flex items-center justify-center">
-          <span className="text-amber-400 text-base">★</span>
+          <span className="text-amber-400 text-base">&#9733;</span>
         </div>
         {data.href ? (
           <Link
@@ -64,6 +69,7 @@ export function MapNode({ id, data }: NodeProps & { data: MapNodeData }) {
           </svg>
         </button>
       )}
+      <NodeAssignee data={data} />
     </div>
   );
 }

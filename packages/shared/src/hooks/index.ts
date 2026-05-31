@@ -4,5 +4,6 @@ export { useMissions } from "./useMissions";
 export { useMove } from "./useMove";
 export { useMoves } from "./useMoves";
 export { useNotifications } from "./useNotifications";
+export { useTimeline } from "./useTimeline";
 export { usePlayer } from "./usePlayer";
 export { useWishlist } from "./useWishlist";

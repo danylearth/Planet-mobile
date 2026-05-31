@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import Image from "next/image";
 
@@ -12,6 +13,11 @@ export type TopBarTab =
 
 interface TopBarProps {
   tabs?: TopBarTab[];
+  centerSlot?: ReactNode;
+  leftSlot?: ReactNode;
+  rightSlot?: ReactNode;
+  onNotificationsClick?: () => void;
+  notificationsActive?: boolean;
 }
 
 const DEFAULT_TABS: TopBarTab[] = [
@@ -20,9 +26,10 @@ const DEFAULT_TABS: TopBarTab[] = [
   { label: "Missions", href: "/brain/search?q=missions" },
 ];
 
-export function TopBar({ tabs = DEFAULT_TABS }: TopBarProps) {
+export function TopBar({ tabs = DEFAULT_TABS, centerSlot, leftSlot, rightSlot, onNotificationsClick, notificationsActive }: TopBarProps) {
   return (
     <nav className="flex items-center justify-between px-6 py-4 relative z-10">
+      {leftSlot ?? (
       <div className="flex items-center gap-2 text-white">
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
           <circle cx="12" cy="12" r="10" />
@@ -31,6 +38,7 @@ export function TopBar({ tabs = DEFAULT_TABS }: TopBarProps) {
         </svg>
         <span className="text-lg font-bold tracking-tight">Planet</span>
       </div>
+      )}
       <div className="flex items-center gap-3">
         <Link
           href="/brain/search"
@@ -43,7 +51,7 @@ export function TopBar({ tabs = DEFAULT_TABS }: TopBarProps) {
           </svg>
           <span>Start Search</span>
         </Link>
-        {tabs.map((t) => {
+        {centerSlot ?? tabs.map((t) => {
           const base = "hidden md:block backdrop-blur-md rounded-full px-4 py-2 text-sm font-medium transition-colors";
           const stateClass = t.disabled
             ? "bg-white/[0.04] text-white/30 cursor-not-allowed"
@@ -72,6 +80,7 @@ export function TopBar({ tabs = DEFAULT_TABS }: TopBarProps) {
         })}
       </div>
       <div className="flex items-center gap-4">
+        {rightSlot}
         <Link
           href="/profile"
           className="w-9 h-9 rounded-full overflow-hidden border border-white/10 hover:border-white/30 transition-colors"
@@ -85,7 +94,7 @@ export function TopBar({ tabs = DEFAULT_TABS }: TopBarProps) {
             className="w-full h-full object-cover"
           />
         </Link>
-        <button type="button" className="text-white/60 hover:text-white transition-colors relative" aria-label="Notifications">
+        <button type="button" onClick={onNotificationsClick} className={`${notificationsActive ? "text-white" : "text-white/60"} hover:text-white transition-colors relative`} aria-label="Notifications">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
             <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
             <path d="M13.73 21a2 2 0 0 1-3.46 0" />

@@ -4,7 +4,7 @@ import { Providers } from "./providers";
 import { BrainProvider } from "@/lib/brain-context";
 
 export const metadata: Metadata = {
-  title: "Planet.Earth",
+  title: "planet.earth",
   description: "Your brain, your AI, your OS",
 };
 

@@ -8,6 +8,7 @@ export const canvasMock: Canvas = {
   deadlineAt: deadline,
   budgetRemaining: 10000,
   budgetCurrency: "USD",
+  objective: "Film a cinematic race weekend experience at Monza — crew, gear, and content locked by Friday",
   nodes: [
     {
       id: "video-direction",

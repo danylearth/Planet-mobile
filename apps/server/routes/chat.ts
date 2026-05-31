@@ -111,7 +111,7 @@ chat.post("/", async (c) => {
       stream.writeSSE({
         event,
         id: String(id++),
-        data: JSON.stringify(data),
+        data: JSON.stringify({ type: event, ...(data as Record<string, unknown>) }),
       });
 
     // Accumulate assistant response for persistence
